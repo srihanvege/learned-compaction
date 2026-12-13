@@ -1,9 +1,12 @@
 """Dict archive stub (ROADMAP T1.3)."""
 
+import math
+
 import pytest
 
+from lcomp.core.config import ArchiveConfig
 from lcomp.core.types import ContextItem, ItemKind
-from lcomp.memory.archive import DictArchive, stub_text
+from lcomp.memory.archive import Archive, BM25Archive, DictArchive, make_archive, stub_text
 
 
 def _item(item_id: str, text: str) -> ContextItem:
@@ -51,3 +54,56 @@ def test_search_never_returns_non_matches() -> None:
 
 def test_stub_text() -> None:
     assert stub_text("e:3:0", "The key is") == "[archived e:3:0: The key is]"
+
+
+# ------------------------------------------------------------------ BM25
+
+
+def _bm25(*texts: str) -> BM25Archive:
+    a = BM25Archive()
+    for k, t in enumerate(texts):
+        a.put(_item(f"i{k}", t))
+    return a
+
+
+def test_both_archives_conform_to_protocol() -> None:
+    assert isinstance(DictArchive(), Archive) and isinstance(BM25Archive(), Archive)
+
+
+def test_make_archive_from_config() -> None:
+    assert isinstance(make_archive(ArchiveConfig()), BM25Archive)
+    dict_archive = make_archive(ArchiveConfig(kind="dict"))
+    assert type(dict_archive) is DictArchive
+
+
+def test_bm25_rare_term_beats_common_term() -> None:
+    a = _bm25(
+        "The key is in the attic.",
+        "The map is in the attic.",
+        "The lantern is in the attic.",
+        "The key was moved to the vault.",
+    )
+    # 'vault' is rare, 'attic' is common: the vault fact should rank first.
+    assert [i.item_id for i in a.search("key vault attic", k=2)] == ["i3", "i0"]
+
+
+def test_bm25_score_matches_formula() -> None:
+    a = _bm25("key key attic", "map study")
+    n, k1, b = 2, 1.2, 0.75
+    avgdl = (3 + 2) / 2
+    idf_key = math.log(1 + (n - 1 + 0.5) / (1 + 0.5))
+    expected = idf_key * 2 * (k1 + 1) / (2 + k1 * (1 - b + b * 3 / avgdl))
+    assert a.score("key", "i0") == pytest.approx(expected)
+
+
+def test_bm25_ties_break_by_insertion_and_no_match_excluded() -> None:
+    a = _bm25("alpha beta", "alpha beta", "gamma")
+    assert [i.item_id for i in a.search("alpha", k=5)] == ["i0", "i1"]
+    assert a.search("delta", k=5) == []
+
+
+def test_bm25_reput_same_item_does_not_double_count() -> None:
+    a = _bm25("alpha beta")
+    before = a.score("alpha", "i0")
+    a.put(_item("i0", "alpha beta"))
+    assert a.score("alpha", "i0") == before and len(a) == 1

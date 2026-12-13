@@ -6,6 +6,8 @@ Seeds: episode ``i`` of an experiment uses env seed
 
 from __future__ import annotations
 
+from functools import partial
+
 from lcomp.actor.base import Actor
 from lcomp.actor.mock import MockActor
 from lcomp.compactors.base import Compactor
@@ -16,6 +18,7 @@ from lcomp.core.seeding import derive_seed
 from lcomp.core.tokens import Tokenizer, make_tokenizer
 from lcomp.core.types import EpisodeLog
 from lcomp.envs.synthetic.env import SyntheticEnv
+from lcomp.memory.archive import make_archive
 from lcomp.memory.summarizer import TruncateSummarizer
 from lcomp.runner.episode import EpisodeSettings, run_episode
 
@@ -50,6 +53,7 @@ def episode_settings(config: ExperimentConfig) -> EpisodeSettings:
         recall_top_k=config.memory.archive.top_k,
         system_prompt=config.system_prompt,
         config_hash=config_hash(config),
+        make_archive=partial(make_archive, config.memory.archive),
     )
 
 

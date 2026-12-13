@@ -13,7 +13,7 @@ the system prompt, goal, and first observation are created at step 0.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from lcomp.actor.base import Actor
 from lcomp.compactors.base import Compactor
@@ -32,7 +32,7 @@ from lcomp.core.types import (
     ToolSpec,
 )
 from lcomp.envs.base import Env
-from lcomp.memory.archive import DictArchive
+from lcomp.memory.archive import Archive, DictArchive
 from lcomp.memory.context_manager import ContextManager
 from lcomp.memory.summarizer import Summarizer
 
@@ -50,6 +50,7 @@ class EpisodeSettings:
     recall_top_k: int
     system_prompt: str
     config_hash: str
+    make_archive: Callable[[], Archive] = field(default=DictArchive, compare=False)
 
 
 @dataclass(frozen=True)
@@ -107,7 +108,7 @@ def run_episode(
 ) -> EpisodeLog:
     episode_id = episode_id or f"{env.env_id}-s{seed}"
     ledger = LedgerBuilder()
-    archive = DictArchive()
+    archive = settings.make_archive()
     cm = ContextManager(episode_id, settings.budget, tokenizer)
     tools = [RECALL_TOOL] if compactor.uses_archive else []
 

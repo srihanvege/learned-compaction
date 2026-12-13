@@ -97,7 +97,7 @@ def test_synthetic_env_rejects_inconsistent(overrides: dict) -> None:
 def test_memory_section_defaults_and_hashing() -> None:
     base = ExperimentConfig(name="a", master_seed=0, budget=100)
     assert base.memory.summarizer.kind == "truncate"
-    assert base.memory.archive.kind == "dict"
+    assert base.memory.archive.kind == "bm25"
     changed = ExperimentConfig.model_validate(
         {"name": "a", "master_seed": 0, "budget": 100, "memory": {"summarizer": {"max_tokens": 4}}}
     )

@@ -24,7 +24,7 @@ from typing import Any
 
 from lcomp.core.tokens import Tokenizer
 from lcomp.core.types import Action, ContextItem, CostRecord, Decision, ItemKind, OracleInfo
-from lcomp.memory.archive import DictArchive, stub_text
+from lcomp.memory.archive import Archive, stub_text
 from lcomp.memory.summarizer import Summarizer
 
 APPLY_ORDER: tuple[Action, ...] = (Action.DROP, Action.ARCHIVE, Action.SUMMARIZE, Action.KEEP)
@@ -229,7 +229,7 @@ class ContextManager:
         self,
         decisions: list[Decision] | tuple[Decision, ...],
         summarizer: Summarizer,
-        archive: DictArchive,
+        archive: Archive,
         stub_title_tokens: int,
     ) -> ApplyResult:
         result = apply_decisions(

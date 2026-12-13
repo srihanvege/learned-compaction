@@ -107,6 +107,26 @@ def test_replay_equals_live_across_200_episodes() -> None:
     assert n_events > 1000 and n_recalls > 50  # the test exercised real work
 
 
+def test_replay_with_bm25_archive() -> None:
+    from lcomp.memory.archive import BM25Archive
+
+    bm25 = dataclasses.replace(SETTINGS, make_archive=BM25Archive)
+    for seed in range(20):
+        snaps: list[CompactionSnapshot] = []
+        log = run_episode(
+            SyntheticEnv(ENV_CFG),
+            _SometimesRecalls(),
+            _RandomCompactor(),
+            TruncateSummarizer(TOK, 4, "v1"),
+            TOK,
+            bm25,
+            seed,
+            on_compaction=snaps.append,
+        )
+        replayed = list(iter_replay(log, TOK, TruncateSummarizer(TOK, 4, "v1"), bm25))
+        assert replayed == snaps
+
+
 def test_state_at_event_and_cursor() -> None:
     log, live = _live(_RandomCompactor(), seed=7)
     k = len(live) // 2

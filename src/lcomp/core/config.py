@@ -97,9 +97,11 @@ class SummarizerConfig(_Strict):
 
 
 class ArchiveConfig(_Strict):
-    """``dict`` is the CPU stub: exact store plus word-overlap search."""
+    """``bm25`` ranks archived items with Okapi BM25; ``dict`` is the word-overlap stub."""
 
-    kind: Literal["dict"] = "dict"
+    kind: Literal["dict", "bm25"] = "bm25"
+    bm25_k1: float = Field(default=1.2, ge=0.0)
+    bm25_b: float = Field(default=0.75, ge=0.0, le=1.0)
     stub_title_tokens: int = Field(default=8, gt=0)  # title length in ARCHIVE_STUB items
     top_k: int = Field(default=3, gt=0)  # results returned per recall
 

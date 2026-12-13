@@ -18,7 +18,7 @@ from dataclasses import dataclass
 
 from lcomp.core.tokens import Tokenizer
 from lcomp.core.types import EpisodeLog
-from lcomp.memory.archive import DictArchive
+from lcomp.memory.archive import Archive
 from lcomp.memory.context_manager import ContextManager
 from lcomp.memory.summarizer import Summarizer
 from lcomp.runner.episode import (
@@ -42,7 +42,7 @@ class ReplayCursor:
     event_index: int
     step: int
     cm: ContextManager
-    archive: DictArchive
+    archive: Archive
 
 
 def iter_replay(
@@ -101,7 +101,7 @@ def _walk(
         events_at[ev.step] = k
 
     cm = ContextManager(log.episode_id, settings.budget, tokenizer)
-    archive = DictArchive()
+    archive = settings.make_archive()
     add_initial_items(cm, log.system_prompt, log.goal, log.initial_observation)
 
     for record in log.steps:
