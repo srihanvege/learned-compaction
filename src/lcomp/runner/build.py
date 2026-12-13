@@ -24,6 +24,7 @@ from lcomp.compactors.heuristics import (
     RecursiveSummaryCompactor,
 )
 from lcomp.compactors.oracle import OracleCompactor
+from lcomp.compactors.prompted import GenerationEngine, PromptedCompactor
 from lcomp.core.config import ActorConfig, CompactorConfig, ExperimentConfig, config_hash
 from lcomp.core.seeding import derive_seed
 from lcomp.core.tokens import Tokenizer, make_tokenizer
@@ -34,7 +35,13 @@ from lcomp.memory.summarizer import Summarizer, make_summarizer
 from lcomp.runner.episode import EpisodeSettings, run_episode
 
 
-def build_compactor(config: CompactorConfig, summary_max_tokens: int) -> Compactor:
+def build_compactor(
+    config: CompactorConfig,
+    summary_max_tokens: int,
+    engine: GenerationEngine | None = None,
+    tokenizer: Tokenizer | None = None,
+) -> Compactor:
+    """``engine`` and ``tokenizer`` are the compactor model's, for ``prompted`` only."""
     match config.kind:
         case "full":
             return FullCompactor()
@@ -46,6 +53,10 @@ def build_compactor(config: CompactorConfig, summary_max_tokens: int) -> Compact
             return RecursiveSummaryCompactor(summary_max_tokens, config.target_fraction)
         case "memgpt_paging":
             return MemGPTPagingCompactor(config.target_fraction)
+        case "prompted":
+            if engine is None or tokenizer is None:
+                raise ValueError("prompted compactor needs its engine and tokenizer")
+            return PromptedCompactor(engine, tokenizer, config.item_max_tokens)
     raise ValueError(config.kind)
 
 
@@ -81,6 +92,22 @@ class Runtime:
     tokenizer: Tokenizer
     actor: Actor
     summarizer: Summarizer
+    compactor_engine: GenerationEngine | None = None
+    compactor_tokenizer: Tokenizer | None = None
+
+
+def _compactor_engine(config: CompactorConfig) -> GenerationEngine:
+    from lcomp.actor.vllm_actor import VLLMEngine
+    from lcomp.core.config import ActorConfig
+
+    served = ActorConfig(  # VLLMEngine's serving config; greedy, fixed output cap
+        kind="vllm",
+        model=config.model,
+        temperature=0.0,
+        max_tokens=config.max_tokens,
+        gpu_memory_utilization=config.gpu_memory_utilization,
+    )
+    return VLLMEngine(served)
 
 
 def build_runtime(config: ExperimentConfig) -> Runtime:
@@ -96,6 +123,15 @@ def build_runtime(config: ExperimentConfig) -> Runtime:
     else:
         actor = build_actor(config.actor, tokenizer)
         summarizer = make_summarizer(summarizer_cfg, tokenizer)
+    if config.compactor.kind == "prompted":
+        assert config.compactor.tokenizer is not None  # enforced by CompactorConfig
+        return Runtime(
+            tokenizer,
+            actor,
+            summarizer,
+            compactor_engine=_compactor_engine(config.compactor),
+            compactor_tokenizer=make_tokenizer(config.compactor.tokenizer),
+        )
     return Runtime(tokenizer, actor, summarizer)
 
 
@@ -107,7 +143,12 @@ def run_configured_episode(
     return run_episode(
         env=SyntheticEnv(config.env),
         actor=rt.actor,
-        compactor=build_compactor(config.compactor, config.memory.summarizer.max_tokens),
+        compactor=build_compactor(
+            config.compactor,
+            config.memory.summarizer.max_tokens,
+            rt.compactor_engine,
+            rt.compactor_tokenizer,
+        ),
         summarizer=rt.summarizer,
         tokenizer=rt.tokenizer,
         settings=episode_settings(config),

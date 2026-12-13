@@ -145,8 +145,29 @@ class CompactorConfig(_Strict):
     ``max_tokens`` cap as the size of a summary.
     """
 
-    kind: Literal["full", "fifo", "oracle", "recursive_summary", "memgpt_paging"] = "full"
+    kind: Literal["full", "fifo", "oracle", "recursive_summary", "memgpt_paging", "prompted"] = (
+        "full"
+    )
     target_fraction: float = Field(default=1.0, gt=0.0, le=1.0)
+    # prompted only: a small LM served by vLLM, decoding greedily
+    model: str | None = None
+    tokenizer: TokenizerConfig | None = None  # the compactor model's own tokenizer
+    max_tokens: int = Field(default=256, gt=0)  # output cap per decision call
+    item_max_tokens: int = Field(default=64, gt=0)  # item text shown in the prompt
+    gpu_memory_utilization: float = Field(default=0.15, gt=0.0, le=1.0)
+
+    @model_validator(mode="after")
+    def _prompted_needs_model(self) -> CompactorConfig:
+        if self.kind == "prompted" and not (
+            self.model
+            and self.tokenizer is not None
+            and self.tokenizer.kind == "hf"
+            and self.tokenizer.name == self.model
+        ):
+            raise ValueError(
+                "compactor.kind=prompted needs model and tokenizer: {kind: hf, name: <model>}"
+            )
+        return self
 
 
 DEFAULT_SYSTEM_PROMPT = (

@@ -18,7 +18,15 @@ from lcomp.compactors.heuristics import (
     MemGPTPagingCompactor,
     RecursiveSummaryCompactor,
 )
+from lcomp.compactors.prompted import PromptedCompactor
+from lcomp.core.tokens import RegexTokenizer
 from lcomp.core.types import ContextItem, ItemKind, OracleInfo
+
+
+class _EchoEngine:
+    def generate(self, prompt: str, seed: int) -> str:
+        return "1: DROP\n2: ARCHIVE\n3: SUMMARIZE"
+
 
 COMPACTOR_DIR = Path(lcomp.compactors.__file__).parent
 ALLOWED = {"oracle.py"}
@@ -27,6 +35,7 @@ NON_ORACLE = [
     FifoCompactor,
     partial(RecursiveSummaryCompactor, summary_max_tokens=1),
     MemGPTPagingCompactor,
+    partial(PromptedCompactor, _EchoEngine(), RegexTokenizer(), 8),
 ]
 
 

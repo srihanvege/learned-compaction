@@ -1,0 +1,37 @@
+# Prompted baseline on GPU (T2.3): Qwen3-8B actor, Qwen3-0.6B zero-shot compactor.
+# Both models share one GPU: keep the two gpu_memory_utilization values summing below ~0.9.
+# Run: uv run python scripts/check_vllm_actor.py configs/synthetic_vllm_prompted.yaml
+name: synthetic-vllm-prompted
+master_seed: 0
+budget: 2048
+max_steps: 80
+tokenizer:
+  kind: hf
+  name: Qwen/Qwen3-8B
+env:
+  n_targets: 2
+  n_fact_updates: 2
+  n_constraints: 1
+  n_distractors: 20
+  n_rooms: 8
+actor:
+  kind: vllm
+  model: Qwen/Qwen3-8B
+  gpu_memory_utilization: 0.7
+  chat_template_kwargs:
+    enable_thinking: false
+memory:
+  summarizer:
+    kind: llm
+    max_tokens: 48
+    prompt_version: llm-v1
+    cache_path: runs/cache/summaries-qwen3-8b-llm-v1.jsonl
+compactor:
+  kind: prompted
+  model: Qwen/Qwen3-0.6B
+  tokenizer:
+    kind: hf
+    name: Qwen/Qwen3-0.6B
+  max_tokens: 256
+  item_max_tokens: 64
+  gpu_memory_utilization: 0.15
