@@ -12,6 +12,7 @@ the system prompt, goal, and first observation are created at step 0.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from lcomp.actor.base import Actor
@@ -21,10 +22,12 @@ from lcomp.core.seeding import actor_seed
 from lcomp.core.tokens import Tokenizer
 from lcomp.core.types import (
     SCHEMA_VERSION,
+    ActorOutput,
     CompactionEvent,
     ContextItem,
     EpisodeLog,
     ItemKind,
+    Observation,
     StepRecord,
     ToolSpec,
 )
@@ -49,10 +52,46 @@ class EpisodeSettings:
     config_hash: str
 
 
+@dataclass(frozen=True)
+class CompactionSnapshot:
+    """Context state around one compaction event; live runs and replay both emit it."""
+
+    event_index: int
+    step: int
+    items_before: tuple[ContextItem, ...]
+    items_after: tuple[ContextItem, ...]
+    archive_ids: tuple[str, ...]  # archive contents after the event, in insertion order
+
+
+CompactionObserver = Callable[[CompactionSnapshot], None]
+
+
 def render_recall(hits: list[ContextItem]) -> str:
     if not hits:
         return "[recall: no matches]"
     return "\n".join(f"[recalled {h.item_id}] {h.text}" for h in hits)
+
+
+# Item construction shared by the live loop and replay (runner/replay.py), so the
+# two can never disagree about what goes into the context.
+
+
+def add_initial_items(cm: ContextManager, system_prompt: str, goal: str, obs: Observation) -> None:
+    cm.add(ItemKind.SYSTEM, system_prompt, 0, pinned=True)
+    cm.add(ItemKind.GOAL, goal, 0, pinned=True)
+    cm.add(ItemKind.OBSERVATION, obs.text, 0, oracle=obs.oracle)
+
+
+def add_actor_turn(cm: ContextManager, out: ActorOutput, t: int) -> None:
+    cm.add(ItemKind.ACTOR_TURN, out.text, t)
+
+
+def add_recall_result(cm: ContextManager, hits: list[ContextItem], t: int) -> None:
+    cm.add(ItemKind.TOOL_RESULT, render_recall(hits), t, meta={"tool": "recall"})
+
+
+def add_observation(cm: ContextManager, obs: Observation, t: int) -> None:
+    cm.add(ItemKind.OBSERVATION, obs.text, t, oracle=obs.oracle)
 
 
 def run_episode(
@@ -64,6 +103,7 @@ def run_episode(
     settings: EpisodeSettings,
     seed: int,
     episode_id: str | None = None,
+    on_compaction: CompactionObserver | None = None,
 ) -> EpisodeLog:
     episode_id = episode_id or f"{env.env_id}-s{seed}"
     ledger = LedgerBuilder()
@@ -73,9 +113,7 @@ def run_episode(
 
     obs = first_obs = env.reset(seed)
     goal = env.goal()
-    cm.add(ItemKind.SYSTEM, settings.system_prompt, 0, pinned=True)
-    cm.add(ItemKind.GOAL, goal, 0, pinned=True)
-    cm.add(ItemKind.OBSERVATION, obs.text, 0, oracle=obs.oracle)
+    add_initial_items(cm, settings.system_prompt, goal, obs)
 
     steps: list[StepRecord] = []
     events: list[CompactionEvent] = []
@@ -99,18 +137,28 @@ def run_episode(
                     compactor_cost=compactor_cost,
                 )
             )
+            if on_compaction is not None:
+                on_compaction(
+                    CompactionSnapshot(
+                        event_index=len(events) - 1,
+                        step=t,
+                        items_before=tuple(items_before),
+                        items_after=result.items,
+                        archive_ids=tuple(archive.item_ids()),
+                    )
+                )
 
         context = cm.render()
         sample_seed = actor_seed(seed, t)
         out = actor.act(context, tools, sample_seed)
         ledger.record("actor", out.input_tokens, out.output_tokens)
-        cm.add(ItemKind.ACTOR_TURN, out.text, t)
+        add_actor_turn(cm, out, t)
         context_tokens = tokenizer.count(context)
 
         if out.is_recall and tools:
             assert out.recall_query is not None
             hits = archive.search(out.recall_query, settings.recall_top_k)
-            cm.add(ItemKind.TOOL_RESULT, render_recall(hits), t, meta={"tool": "recall"})
+            add_recall_result(cm, hits, t)
             steps.append(
                 StepRecord(
                     step=t,
@@ -123,7 +171,7 @@ def run_episode(
             continue
 
         obs, done, _ = env.step(out.action or "")
-        cm.add(ItemKind.OBSERVATION, obs.text, t, oracle=obs.oracle)
+        add_observation(cm, obs, t)
         steps.append(
             StepRecord(
                 step=t,
