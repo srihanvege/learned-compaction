@@ -170,6 +170,20 @@ class CompactorConfig(_Strict):
         return self
 
 
+class TaskFilterConfig(_Strict):
+    """Keep only compaction-sensitive tasks (ARCHITECTURE.md §9.3)."""
+
+    min_full_successes: int = Field(default=2, ge=1)  # of the full-context runs...
+    n_full_runs: int = Field(default=3, ge=1)  # ...this many runs per task
+    max_fifo_success_rate: float = Field(default=0.0, ge=0.0, le=1.0)  # at tightest budget
+
+    @model_validator(mode="after")
+    def _consistent(self) -> TaskFilterConfig:
+        if self.min_full_successes > self.n_full_runs:
+            raise ValueError("min_full_successes cannot exceed n_full_runs")
+        return self
+
+
 DEFAULT_SYSTEM_PROMPT = (
     "You are an agent in a text world. Read the context, then reply with exactly one "
     "line of the form `Action: <command>`."
