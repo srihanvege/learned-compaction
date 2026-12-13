@@ -35,6 +35,10 @@ def build_actor(config: ActorConfig, tokenizer: Tokenizer) -> Actor:
     match config.kind:
         case "mock":
             return MockActor(tokenizer)
+        case "vllm":
+            from lcomp.actor.vllm_actor import VLLMActor, VLLMEngine
+
+            return VLLMActor(VLLMEngine(config), tokenizer)
     raise ValueError(config.kind)
 
 

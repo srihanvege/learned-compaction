@@ -110,9 +110,26 @@ class MemoryConfig(_Strict):
 
 
 class ActorConfig(_Strict):
-    """``mock`` is the scripted CPU actor; the vLLM actor arrives in T2.1."""
+    """``mock`` is the scripted CPU actor; ``vllm`` serves a frozen local model.
 
-    kind: Literal["mock"] = "mock"
+    Sampling fields apply to ``vllm`` only. The per-call sampling seed is not set
+    here: it is derived from the master seed per episode and step.
+    """
+
+    kind: Literal["mock", "vllm"] = "mock"
+    model: str | None = None  # HF name or local path, e.g. Qwen/Qwen3-8B
+    temperature: float = Field(default=0.7, ge=0.0)
+    top_p: float = Field(default=0.95, gt=0.0, le=1.0)
+    max_tokens: int = Field(default=128, gt=0)  # per actor turn
+    max_model_len: int = Field(default=16384, gt=0)
+    gpu_memory_utilization: float = Field(default=0.85, gt=0.0, le=1.0)
+    chat_template_kwargs: dict[str, bool | str] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _vllm_needs_model(self) -> ActorConfig:
+        if self.kind == "vllm" and not self.model:
+            raise ValueError("actor.kind=vllm requires actor.model")
+        return self
 
 
 class CompactorConfig(_Strict):
@@ -138,6 +155,15 @@ class ExperimentConfig(_Strict):
     actor: ActorConfig = ActorConfig()
     compactor: CompactorConfig = CompactorConfig()
     system_prompt: str = DEFAULT_SYSTEM_PROMPT
+
+    @model_validator(mode="after")
+    def _llm_actor_counts_with_its_own_tokenizer(self) -> ExperimentConfig:
+        """Budget math must use the actor's tokenizer (CLAUDE.md rule 4)."""
+        if self.actor.kind == "vllm" and (
+            self.tokenizer.kind != "hf" or self.tokenizer.name != self.actor.model
+        ):
+            raise ValueError("actor.kind=vllm needs tokenizer: {kind: hf, name: <actor.model>}")
+        return self
 
 
 _HASH_EXCLUDE = {"name"}
