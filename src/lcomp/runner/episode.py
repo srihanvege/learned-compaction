@@ -1,1 +1,152 @@
-"""Placeholder; see ARCHITECTURE.md §4."""
+"""The single-episode loop (ARCHITECTURE.md §6). Writes one ``EpisodeLog``.
+
+Everything that shapes the episode is an argument: env, actor, compactor, memory
+components, budget, step cap, and the episode seed. Actor sample seeds are
+derived from the episode seed (``core.seeding.actor_seed``), so the same inputs
+always produce the same log.
+
+Step numbering: ``t`` counts actor turns. Items created during turn ``t`` (the actor
+turn, then the tool result or observation it caused) carry ``step_created = t``;
+the system prompt, goal, and first observation are created at step 0.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from lcomp.actor.base import Actor
+from lcomp.compactors.base import Compactor
+from lcomp.core.ledger import LedgerBuilder
+from lcomp.core.seeding import actor_seed
+from lcomp.core.tokens import Tokenizer
+from lcomp.core.types import (
+    SCHEMA_VERSION,
+    CompactionEvent,
+    ContextItem,
+    EpisodeLog,
+    ItemKind,
+    StepRecord,
+    ToolSpec,
+)
+from lcomp.envs.base import Env
+from lcomp.memory.archive import DictArchive
+from lcomp.memory.context_manager import ContextManager
+from lcomp.memory.summarizer import Summarizer
+
+RECALL_TOOL = ToolSpec(
+    name="recall",
+    description="recall(query): search archived context items and show the best matches.",
+)
+
+
+@dataclass(frozen=True)
+class EpisodeSettings:
+    budget: int
+    max_steps: int
+    stub_title_tokens: int
+    recall_top_k: int
+    system_prompt: str
+    config_hash: str
+
+
+def render_recall(hits: list[ContextItem]) -> str:
+    if not hits:
+        return "[recall: no matches]"
+    return "\n".join(f"[recalled {h.item_id}] {h.text}" for h in hits)
+
+
+def run_episode(
+    env: Env,
+    actor: Actor,
+    compactor: Compactor,
+    summarizer: Summarizer,
+    tokenizer: Tokenizer,
+    settings: EpisodeSettings,
+    seed: int,
+    episode_id: str | None = None,
+) -> EpisodeLog:
+    episode_id = episode_id or f"{env.env_id}-s{seed}"
+    ledger = LedgerBuilder()
+    archive = DictArchive()
+    cm = ContextManager(episode_id, settings.budget, tokenizer)
+    tools = [RECALL_TOOL] if compactor.uses_archive else []
+
+    obs = env.reset(seed)
+    goal = env.goal()
+    cm.add(ItemKind.SYSTEM, settings.system_prompt, 0, pinned=True)
+    cm.add(ItemKind.GOAL, goal, 0, pinned=True)
+    cm.add(ItemKind.OBSERVATION, obs.text, 0, oracle=obs.oracle)
+
+    steps: list[StepRecord] = []
+    events: list[CompactionEvent] = []
+    for t in range(settings.max_steps):
+        if cm.over_budget():
+            items_before = cm.items()
+            decisions = compactor.decide(items_before, goal, settings.budget)
+            compactor_cost = compactor.last_cost()
+            result = cm.apply(decisions, summarizer, archive, settings.stub_title_tokens)
+            ledger.add("compactor", compactor_cost)
+            ledger.add("summarizer", result.summarizer_cost)
+            events.append(
+                CompactionEvent(
+                    step=t,
+                    budget=settings.budget,
+                    items_before=tuple(i.item_id for i in items_before),
+                    decisions=tuple(decisions),
+                    forced=result.forced,
+                    tokens_before=result.tokens_before,
+                    tokens_after=result.tokens_after,
+                    compactor_cost=compactor_cost,
+                )
+            )
+
+        context = cm.render()
+        sample_seed = actor_seed(seed, t)
+        out = actor.act(context, tools, sample_seed)
+        ledger.record("actor", out.input_tokens, out.output_tokens)
+        cm.add(ItemKind.ACTOR_TURN, out.text, t)
+        context_tokens = tokenizer.count(context)
+
+        if out.is_recall and tools:
+            assert out.recall_query is not None
+            hits = archive.search(out.recall_query, settings.recall_top_k)
+            cm.add(ItemKind.TOOL_RESULT, render_recall(hits), t, meta={"tool": "recall"})
+            steps.append(
+                StepRecord(
+                    step=t,
+                    sample_seed=sample_seed,
+                    context_tokens=context_tokens,
+                    actor_output=out,
+                    recalled_item_ids=tuple(h.item_id for h in hits),
+                )
+            )
+            continue
+
+        obs, done, _ = env.step(out.action or "")
+        cm.add(ItemKind.OBSERVATION, obs.text, t, oracle=obs.oracle)
+        steps.append(
+            StepRecord(
+                step=t,
+                sample_seed=sample_seed,
+                context_tokens=context_tokens,
+                actor_output=out,
+                observation=obs,
+                done=done,
+            )
+        )
+        if done:
+            break
+
+    return EpisodeLog(
+        schema_version=SCHEMA_VERSION,
+        episode_id=episode_id,
+        env_id=env.env_id,
+        seed=seed,
+        config_hash=settings.config_hash,
+        system_prompt=settings.system_prompt,
+        goal=goal,
+        steps=steps,
+        compaction_events=events,
+        outcome=env.outcome(),
+        ledger=ledger.freeze(),
+    )
