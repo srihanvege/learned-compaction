@@ -1,0 +1,47 @@
+"""Run N episodes from a config and write their logs.
+
+    uv run python scripts/run_episodes.py configs/synthetic_oracle.yaml --episodes 50
+
+Writes runs/<YYYY-MM-DD>-<name>/{config.yaml, logs/episodes.jsonl} and prints a
+one-line summary. Every hyperparameter comes from the config (CLAUDE.md rule 7).
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import shutil
+from pathlib import Path
+
+from lcomp.core.config import load_config
+from lcomp.core.logio import write_episode_logs
+from lcomp.runner.build import run_configured_episode
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("config", type=Path)
+    p.add_argument("--episodes", type=int, default=20)
+    p.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    args = p.parse_args()
+
+    cfg = load_config(args.config)
+    run_dir = args.runs_dir / f"{dt.date.today().isoformat()}-{cfg.name}"
+    run_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(args.config, run_dir / "config.yaml")
+
+    logs = [run_configured_episode(cfg, i) for i in range(args.episodes)]
+    write_episode_logs(run_dir / "logs" / "episodes.jsonl", logs)
+
+    n = len(logs)
+    success = sum(bool(log.outcome and log.outcome.success) for log in logs) / n
+    violated = sum(bool(log.outcome and log.outcome.constraint_violations) for log in logs) / n
+    forced = sum(len(ev.forced) for log in logs for ev in log.compaction_events)
+    print(
+        f"{cfg.name}: {n} episodes, success={success:.2f}, "
+        f"violation_rate={violated:.2f}, forced_drops={forced} -> {run_dir}"
+    )
+
+
+if __name__ == "__main__":
+    main()
