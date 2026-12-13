@@ -10,6 +10,7 @@ from lcomp.core.types import ContextItem, CostRecord, Decision
 @runtime_checkable
 class Compactor(Protocol):
     name: str
+    uses_archive: bool  # True if it may ARCHIVE; only then is `recall` offered (§6)
 
     def decide(self, items: list[ContextItem], goal: str, budget: int) -> list[Decision]:
         """Return one decision per unpinned item. Must not read ``item.oracle``

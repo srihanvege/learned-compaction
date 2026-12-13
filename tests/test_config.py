@@ -109,3 +109,11 @@ def test_memory_section_rejects_bad_values() -> None:
         ExperimentConfig.model_validate(
             {"name": "a", "master_seed": 0, "budget": 100, "memory": {"archive": {"top_k": 0}}}
         )
+
+
+def test_compactor_kind_is_validated() -> None:
+    base = {"name": "a", "master_seed": 0, "budget": 100}
+    assert ExperimentConfig.model_validate(base).compactor.kind == "full"
+    assert ExperimentConfig.model_validate({**base, "compactor": {"kind": "fifo"}})
+    with pytest.raises(ValidationError):
+        ExperimentConfig.model_validate({**base, "compactor": {"kind": "magic"}})

@@ -109,6 +109,18 @@ class MemoryConfig(_Strict):
     archive: ArchiveConfig = ArchiveConfig()
 
 
+class CompactorConfig(_Strict):
+    """Which compactor runs when the context goes over budget."""
+
+    kind: Literal["full", "fifo", "oracle"] = "full"
+
+
+DEFAULT_SYSTEM_PROMPT = (
+    "You are an agent in a text world. Read the context, then reply with exactly one "
+    "line of the form `Action: <command>`."
+)
+
+
 class ExperimentConfig(_Strict):
     name: str  # cosmetic; excluded from config_hash
     master_seed: int
@@ -117,6 +129,8 @@ class ExperimentConfig(_Strict):
     tokenizer: TokenizerConfig = TokenizerConfig()
     env: SyntheticEnvConfig = SyntheticEnvConfig()
     memory: MemoryConfig = MemoryConfig()
+    compactor: CompactorConfig = CompactorConfig()
+    system_prompt: str = DEFAULT_SYSTEM_PROMPT
 
 
 _HASH_EXCLUDE = {"name"}

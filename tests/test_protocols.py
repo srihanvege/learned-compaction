@@ -13,6 +13,7 @@ from lcomp.envs.base import Env
 
 class _KeepAll:
     name = "keep_all"
+    uses_archive = False
 
     def decide(self, items: list[ContextItem], goal: str, budget: int) -> list[Decision]:
         return [Decision(i.item_id, Action.KEEP) for i in items]
