@@ -47,23 +47,34 @@ class VLLMActor:
 
 
 class VLLMEngine:
-    """Loads the model once; one ``LLM.chat`` call per turn."""
+    """Loads the model once; one ``LLM.chat`` call per turn.
 
-    def __init__(self, config: ActorConfig) -> None:
+    ``derive`` returns an engine with other sampling settings that shares the loaded
+    model, e.g. the greedy summarizer engine next to the sampled actor engine.
+    """
+
+    def __init__(self, config: ActorConfig, llm: Any = None) -> None:
         if config.kind != "vllm" or config.model is None:
             raise ValueError("VLLMEngine needs actor.kind=vllm with a model")
+        self.config = config
+        if llm is not None:
+            self._llm = llm
+            return
         try:
             from vllm import LLM
         except ImportError as e:  # pragma: no cover - GPU machine only
-            raise ImportError(
-                "vLLM is not installed; on the GPU machine: uv pip install vllm"
-            ) from e
-        self.config = config
+            msg = "vLLM is not installed; on the GPU machine: uv pip install vllm"
+            raise ImportError(msg) from e
         self._llm = LLM(
             model=config.model,
             max_model_len=config.max_model_len,
             gpu_memory_utilization=config.gpu_memory_utilization,
         )
+
+    def derive(self, *, temperature: float, max_tokens: int) -> VLLMEngine:
+        """Same loaded model, other sampling settings."""
+        update = {"temperature": temperature, "max_tokens": max_tokens}
+        return VLLMEngine(self.config.model_copy(update=update), llm=self._llm)
 
     def generate(self, prompt: str, seed: int) -> str:  # pragma: no cover - GPU only
         from vllm import SamplingParams

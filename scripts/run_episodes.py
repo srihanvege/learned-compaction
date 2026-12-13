@@ -15,7 +15,7 @@ from pathlib import Path
 
 from lcomp.core.config import load_config
 from lcomp.core.logio import write_episode_logs
-from lcomp.runner.build import run_configured_episode
+from lcomp.runner.build import build_runtime, run_configured_episode
 
 
 def main() -> None:
@@ -30,7 +30,8 @@ def main() -> None:
     run_dir.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(args.config, run_dir / "config.yaml")
 
-    logs = [run_configured_episode(cfg, i) for i in range(args.episodes)]
+    runtime = build_runtime(cfg)  # load models once
+    logs = [run_configured_episode(cfg, i, runtime) for i in range(args.episodes)]
     write_episode_logs(run_dir / "logs" / "episodes.jsonl", logs)
 
     n = len(logs)

@@ -1,9 +1,10 @@
-"""GPU check for the vLLM actor (ROADMAP T2.1). Not a test: needs a GPU and a model.
+"""GPU check for the vLLM actor and LLM summarizer (ROADMAP T2.1-T2.2). Not a test:
+needs a GPU and a model.
 
     uv run python scripts/check_vllm_actor.py configs/synthetic_vllm_check.yaml --episodes 5
 
-Runs a few episodes with one shared engine and prints success, violation rate,
-the fraction of turns whose action could not be parsed, and tokens per episode.
+Runs a few episodes with one loaded model and prints success, violation rate, the
+fraction of turns whose action could not be parsed, and tokens per episode.
 A high parse-failure rate means the prompt format needs work before M2 baselines.
 """
 
@@ -12,13 +13,13 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from lcomp.actor.vllm_actor import VLLMActor, VLLMEngine
 from lcomp.core.config import load_config
-from lcomp.core.tokens import make_tokenizer
-from lcomp.envs.synthetic.env import SyntheticEnv
-from lcomp.memory.summarizer import TruncateSummarizer
-from lcomp.runner.build import build_compactor, episode_seed, episode_settings
-from lcomp.runner.episode import run_episode
+from lcomp.core.types import StepRecord
+from lcomp.runner.build import build_runtime, run_configured_episode
+
+
+def _unparsed(step: StepRecord) -> bool:
+    return step.actor_output.action is None and not step.actor_output.is_recall
 
 
 def main() -> None:
@@ -30,44 +31,26 @@ def main() -> None:
     cfg = load_config(args.config)
     if cfg.actor.kind != "vllm":
         raise SystemExit("config must use actor.kind=vllm")
-    tokenizer = make_tokenizer(cfg.tokenizer)
-    actor = VLLMActor(VLLMEngine(cfg.actor), tokenizer)  # load the model once
+    runtime = build_runtime(cfg)  # loads the model once
 
     logs = []
     for i in range(args.episodes):
-        log = run_episode(
-            SyntheticEnv(cfg.env),
-            actor,
-            build_compactor(cfg.compactor),
-            TruncateSummarizer.from_config(cfg.memory.summarizer, tokenizer),
-            tokenizer,
-            episode_settings(cfg),
-            episode_seed(cfg, i),
-            episode_id=f"check-{i:03d}",
-        )
+        log = run_configured_episode(cfg, i, runtime)
         logs.append(log)
-        turns = log.steps
-        unparsed = sum(
-            s.actor_output.action is None and not s.actor_output.is_recall for s in turns
-        )
         ok = bool(log.outcome and log.outcome.success)
-        print(f"episode {i}: success={ok} turns={len(turns)} unparsed={unparsed}")
-        print("  last turn:", turns[-1].actor_output.text.replace("\n", " | ")[:200])
+        unparsed = sum(_unparsed(s) for s in log.steps)
+        print(f"episode {i}: success={ok} turns={len(log.steps)} unparsed={unparsed}")
+        print("  last turn:", log.steps[-1].actor_output.text.replace("\n", " | ")[:200])
 
     n = len(logs)
-    turns_total = sum(len(lg.steps) for lg in logs)
-    unparsed_total = sum(
-        s.actor_output.action is None and not s.actor_output.is_recall
-        for lg in logs
-        for s in lg.steps
-    )
+    turns = [s for lg in logs for s in lg.steps]
     success = sum(bool(lg.outcome and lg.outcome.success) for lg in logs) / n
     violated = sum(bool(lg.outcome and lg.outcome.constraint_violations) for lg in logs) / n
-    tokens = sum(lg.ledger.actor.total_tokens for lg in logs) / n
+    tokens = sum(lg.ledger.total_tokens for lg in logs) / n
     print(
         f"success={success:.2f} violations={violated:.2f} "
-        f"unparsed_rate={unparsed_total / max(turns_total, 1):.3f} "
-        f"actor_tokens/episode={tokens:.0f}"
+        f"unparsed_rate={sum(map(_unparsed, turns)) / max(len(turns), 1):.3f} "
+        f"total_tokens/episode={tokens:.0f}"
     )
 
 

@@ -6,6 +6,7 @@ from lcomp.core.config import CompactorConfig, ExperimentConfig, config_hash
 from lcomp.core.types import episode_log_to_json
 from lcomp.runner.build import (
     build_compactor,
+    build_runtime,
     episode_seed,
     episode_settings,
     run_configured_episode,
@@ -39,3 +40,23 @@ def test_configured_episode_is_deterministic_and_tagged() -> None:
     assert log.config_hash == config_hash(cfg)
     assert log.seed == episode_seed(cfg, 2) and log.episode_id == "synthetic-00002"
     assert episode_log_to_json(log) == episode_log_to_json(run_configured_episode(cfg, 2))
+
+
+def test_runtime_reuse_gives_identical_logs() -> None:
+    cfg = _cfg(budget=140, compactor={"kind": "fifo"})
+    rt = build_runtime(cfg)
+    reused = [episode_log_to_json(run_configured_episode(cfg, i, rt)) for i in range(5)]
+    fresh = [episode_log_to_json(run_configured_episode(cfg, i)) for i in reversed(range(5))]
+    assert reused == list(reversed(fresh))  # order and shared caches do not matter
+
+
+def test_vllm_engine_derive_shares_model_without_vllm() -> None:
+    from lcomp.actor.vllm_actor import VLLMEngine
+    from lcomp.core.config import ActorConfig
+
+    llm = object()  # stands in for a loaded vllm.LLM; nothing is imported or loaded
+    engine = VLLMEngine(ActorConfig(kind="vllm", model="m", temperature=0.7), llm=llm)
+    greedy = engine.derive(temperature=0.0, max_tokens=48)
+    assert greedy._llm is llm
+    assert (greedy.config.temperature, greedy.config.max_tokens) == (0.0, 48)
+    assert engine.config.temperature == 0.7  # original untouched

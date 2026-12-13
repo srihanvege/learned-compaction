@@ -21,5 +21,11 @@ actor:
   max_tokens: 128
   chat_template_kwargs:
     enable_thinking: false
+memory:
+  summarizer:
+    kind: llm
+    max_tokens: 48
+    prompt_version: llm-v1
+    cache_path: runs/cache/summaries-qwen3-8b-llm-v1.jsonl
 compactor:
   kind: oracle
