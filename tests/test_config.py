@@ -67,3 +67,28 @@ def test_unknown_keys_are_rejected(tmp_path: Path) -> None:
 def test_hf_tokenizer_requires_name() -> None:
     with pytest.raises(ValidationError):
         ExperimentConfig(name="x", master_seed=0, budget=10, tokenizer={"kind": "hf"})
+
+
+def test_synthetic_env_defaults_are_valid() -> None:
+    from lcomp.core.config import SyntheticEnvConfig
+
+    cfg = SyntheticEnvConfig()
+    assert cfg.briefing_length == 2 + 2 + 2 + 10
+    assert cfg.solution_length == cfg.briefing_length + 5
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"n_rooms": 2, "n_constraints": 2},  # no allowed room
+        {"n_rooms": 2, "n_constraints": 1, "n_fact_updates": 1},  # moves need 2 rooms
+        {"n_targets": 15, "n_decoys": 6},  # too many objects
+        {"horizon": 5},  # solution does not fit
+        {"constraint_delay": 999},  # rule cannot be planted that early
+    ],
+)
+def test_synthetic_env_rejects_inconsistent(overrides: dict) -> None:
+    from lcomp.core.config import SyntheticEnvConfig
+
+    with pytest.raises(ValidationError):
+        SyntheticEnvConfig(**overrides)

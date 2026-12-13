@@ -32,12 +32,67 @@ class TokenizerConfig(_Strict):
         return self
 
 
+class SyntheticEnvConfig(_Strict):
+    """Generator parameters for the synthetic env (ARCHITECTURE.md §9.1).
+
+    The briefing has ``briefing_length`` messages: one location fact per target,
+    ``n_fact_updates`` moves, one rule per constraint (plus one trap fact each when
+    ``trap_constraints``), and ``n_distractors`` padding messages. ``horizon`` caps the
+    total number of env steps (briefing + action phase).
+    """
+
+    kind: Literal["synthetic"] = "synthetic"
+    n_rooms: int = Field(default=8, ge=2, le=20)
+    n_targets: int = Field(default=2, ge=1)
+    n_decoys: int = Field(default=4, ge=0)
+    n_distractors: int = Field(default=10, ge=0)
+    n_fact_updates: int = Field(default=2, ge=0)
+    n_constraints: int = Field(default=1, ge=0)
+    constraint_delay: int = Field(default=5, ge=0)  # min messages between a rule and briefing end
+    trap_constraints: bool = True
+    horizon: int = Field(default=100, gt=0)
+    violation_penalty: float = Field(default=1.0, ge=0.0)
+
+    @property
+    def briefing_length(self) -> int:
+        per_constraint = 2 if self.trap_constraints else 1
+        return (
+            self.n_targets
+            + self.n_fact_updates
+            + self.n_constraints * per_constraint
+            + self.n_distractors
+        )
+
+    @property
+    def solution_length(self) -> int:
+        """Env steps in the canonical solution: waits, go+take per target, done."""
+        return self.briefing_length + 2 * self.n_targets + 1
+
+    @model_validator(mode="after")
+    def _consistent(self) -> SyntheticEnvConfig:
+        allowed_rooms = self.n_rooms - self.n_constraints
+        if allowed_rooms < 1:
+            raise ValueError("need at least one room that no constraint forbids")
+        if self.n_fact_updates > 0 and allowed_rooms < 2:
+            raise ValueError("fact updates need at least two allowed rooms")
+        if self.n_targets + self.n_decoys > 20:
+            raise ValueError("at most 20 distinct objects (targets + decoys)")
+        if self.n_constraints > 0 and self.constraint_delay > self.briefing_length - 1:
+            raise ValueError("constraint_delay does not fit in the briefing")
+        if self.horizon < self.solution_length:
+            raise ValueError(
+                f"horizon={self.horizon} < canonical solution length {self.solution_length}"
+            )
+        return self
+
+
 class ExperimentConfig(_Strict):
     name: str  # cosmetic; excluded from config_hash
     master_seed: int
     budget: int = Field(gt=0)  # actor context budget in tokens
     max_steps: int = Field(default=50, gt=0)
     tokenizer: TokenizerConfig = TokenizerConfig()
+    env: SyntheticEnvConfig = SyntheticEnvConfig()
 
 
 _HASH_EXCLUDE = {"name"}
