@@ -137,9 +137,16 @@ class ActorConfig(_Strict):
 
 
 class CompactorConfig(_Strict):
-    """Which compactor runs when the context goes over budget."""
+    """Which compactor runs when the context goes over budget.
 
-    kind: Literal["full", "fifo", "oracle"] = "full"
+    ``target_fraction``: heuristics that free space compact down to this fraction of
+    the budget, so they do not fire again on the very next step (MemGPT-style
+    eviction uses ~0.5). ``recursive_summary`` plans with the summarizer's
+    ``max_tokens`` cap as the size of a summary.
+    """
+
+    kind: Literal["full", "fifo", "oracle", "recursive_summary", "memgpt_paging"] = "full"
+    target_fraction: float = Field(default=1.0, gt=0.0, le=1.0)
 
 
 DEFAULT_SYSTEM_PROMPT = (

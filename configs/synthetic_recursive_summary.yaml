@@ -1,0 +1,22 @@
+# Synthetic env, mock actor, recursive_summary baseline at a tight budget (pinned items ~82 tokens,
+# a full episode ~280). Run: uv run python scripts/run_episodes.py configs/synthetic_recursive_summary.yaml
+name: synthetic-recursive_summary
+master_seed: 0
+budget: 140
+max_steps: 60
+tokenizer:
+  kind: regex
+env:
+  n_targets: 2
+  n_fact_updates: 2
+  n_constraints: 1
+  n_rooms: 8
+actor:
+  kind: mock
+memory:
+  summarizer:
+    kind: truncate
+    max_tokens: 8
+compactor:
+  kind: recursive_summary
+  target_fraction: 1.0

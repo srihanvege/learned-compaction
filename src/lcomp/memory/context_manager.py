@@ -59,6 +59,12 @@ class ApplyResult:
         return self.tokens_after <= self.budget
 
 
+def short_handle(item_id: str) -> str:
+    """Within-episode handle for an item: its id without the episode prefix
+    (``ep-7:12:0~sum`` -> ``12:0~sum``). Keeps archive stubs short."""
+    return item_id.split(":", 1)[-1]
+
+
 def validate_decisions(items: tuple[ContextItem, ...], decisions: tuple[Decision, ...]) -> None:
     """Exactly one decision per unpinned item, none for pinned or unknown items."""
     by_id = {item.item_id: item for item in items}
@@ -103,7 +109,7 @@ def apply_decisions(
                 slots[pos] = _derived(
                     item,
                     ItemKind.ARCHIVE_STUB,
-                    stub_text(item.item_id, title),
+                    stub_text(short_handle(item.item_id), title),
                     STUB_SUFFIX,
                     tokenizer,
                     oracle=None,
@@ -180,6 +186,8 @@ class ContextManager:
     def __init__(self, episode_id: str, budget: int, tokenizer: Tokenizer) -> None:
         if budget <= 0:
             raise ValueError("budget must be positive")
+        if ":" in episode_id:
+            raise ValueError("episode_id must not contain ':' (item ids use it as separator)")
         self.episode_id = episode_id
         self.budget = budget
         self.tokenizer = tokenizer

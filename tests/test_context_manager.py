@@ -66,3 +66,15 @@ def test_meta_and_oracle_are_stored() -> None:
     oracle = OracleInfo(needed_later=True)
     item = _cm().add(ItemKind.OBSERVATION, "x", 0, meta={"src": "env"}, oracle=oracle)
     assert item.meta == {"src": "env"} and item.oracle is oracle
+
+
+def test_episode_id_must_not_contain_colon() -> None:
+    with pytest.raises(ValueError):
+        ContextManager("ep:1", 10, TOK)
+
+
+def test_short_handle_strips_episode_prefix() -> None:
+    from lcomp.memory.context_manager import short_handle
+
+    assert short_handle("ep-7:12:0") == "12:0"
+    assert short_handle("ep-7:12:0~sum") == "12:0~sum"

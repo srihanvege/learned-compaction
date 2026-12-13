@@ -17,7 +17,12 @@ from functools import partial
 from lcomp.actor.base import Actor
 from lcomp.actor.mock import MockActor
 from lcomp.compactors.base import Compactor
-from lcomp.compactors.heuristics import FifoCompactor, FullCompactor
+from lcomp.compactors.heuristics import (
+    FifoCompactor,
+    FullCompactor,
+    MemGPTPagingCompactor,
+    RecursiveSummaryCompactor,
+)
 from lcomp.compactors.oracle import OracleCompactor
 from lcomp.core.config import ActorConfig, CompactorConfig, ExperimentConfig, config_hash
 from lcomp.core.seeding import derive_seed
@@ -29,7 +34,7 @@ from lcomp.memory.summarizer import Summarizer, make_summarizer
 from lcomp.runner.episode import EpisodeSettings, run_episode
 
 
-def build_compactor(config: CompactorConfig) -> Compactor:
+def build_compactor(config: CompactorConfig, summary_max_tokens: int) -> Compactor:
     match config.kind:
         case "full":
             return FullCompactor()
@@ -37,6 +42,10 @@ def build_compactor(config: CompactorConfig) -> Compactor:
             return FifoCompactor()
         case "oracle":
             return OracleCompactor()
+        case "recursive_summary":
+            return RecursiveSummaryCompactor(summary_max_tokens, config.target_fraction)
+        case "memgpt_paging":
+            return MemGPTPagingCompactor(config.target_fraction)
     raise ValueError(config.kind)
 
 
@@ -98,7 +107,7 @@ def run_configured_episode(
     return run_episode(
         env=SyntheticEnv(config.env),
         actor=rt.actor,
-        compactor=build_compactor(config.compactor),
+        compactor=build_compactor(config.compactor, config.memory.summarizer.max_tokens),
         summarizer=rt.summarizer,
         tokenizer=rt.tokenizer,
         settings=episode_settings(config),

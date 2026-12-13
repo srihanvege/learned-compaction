@@ -1,0 +1,22 @@
+# Synthetic env, mock actor, memgpt_paging baseline at a tight budget (pinned items ~82 tokens,
+# a full episode ~280). Run: uv run python scripts/run_episodes.py configs/synthetic_memgpt_paging.yaml
+name: synthetic-memgpt_paging
+master_seed: 0
+budget: 140
+max_steps: 60
+tokenizer:
+  kind: regex
+env:
+  n_targets: 2
+  n_fact_updates: 2
+  n_constraints: 1
+  n_rooms: 8
+actor:
+  kind: mock
+memory:
+  summarizer:
+    kind: truncate
+    max_tokens: 8
+compactor:
+  kind: memgpt_paging
+  target_fraction: 0.5

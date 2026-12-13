@@ -17,9 +17,9 @@ def _cfg(**kw: object) -> ExperimentConfig:
     return ExperimentConfig.model_validate({"name": "t", "master_seed": 5, "budget": 400, **kw})
 
 
-@pytest.mark.parametrize("kind", ["full", "fifo", "oracle"])
+@pytest.mark.parametrize("kind", ["full", "fifo", "oracle", "recursive_summary", "memgpt_paging"])
 def test_build_compactor(kind: str) -> None:
-    assert build_compactor(CompactorConfig(kind=kind)).name == kind  # type: ignore[arg-type]
+    assert build_compactor(CompactorConfig(kind=kind), 16).name == kind  # type: ignore[arg-type]
 
 
 def test_settings_come_from_config() -> None:

@@ -4,12 +4,19 @@ from what is on disk."""
 
 import dataclasses
 import random
+from collections.abc import Callable
+from functools import partial
 
 import pytest
 
 from lcomp.actor.mock import MockActor
 from lcomp.compactors.base import Compactor
-from lcomp.compactors.heuristics import FifoCompactor, FullCompactor
+from lcomp.compactors.heuristics import (
+    FifoCompactor,
+    FullCompactor,
+    MemGPTPagingCompactor,
+    RecursiveSummaryCompactor,
+)
 from lcomp.compactors.oracle import OracleCompactor
 from lcomp.core.config import DEFAULT_SYSTEM_PROMPT, SyntheticEnvConfig
 from lcomp.core.seeding import derive_seed
@@ -72,7 +79,14 @@ class _SometimesRecalls:
         return self.inner.act(context, tools, sample_seed)
 
 
-COMPACTORS: list[type] = [FullCompactor, FifoCompactor, OracleCompactor, _RandomCompactor]
+COMPACTORS: list[Callable[[], Compactor]] = [
+    FullCompactor,
+    FifoCompactor,
+    OracleCompactor,
+    partial(RecursiveSummaryCompactor, summary_max_tokens=4),  # matches the summarizer cap
+    MemGPTPagingCompactor,
+    _RandomCompactor,
+]
 N_EPISODES = 200
 
 
@@ -99,9 +113,10 @@ def _replay(log: EpisodeLog) -> list[CompactionSnapshot]:
 def test_replay_equals_live_across_200_episodes() -> None:
     n_events = n_recalls = 0
     for i in range(N_EPISODES):
-        cls = COMPACTORS[i % len(COMPACTORS)]
-        log, live = _live(cls(), seed=i)
-        assert _replay(log) == live, f"episode {i} ({cls.__name__})"
+        make = COMPACTORS[i % len(COMPACTORS)]
+        compactor = make()
+        log, live = _live(compactor, seed=i)
+        assert _replay(log) == live, f"episode {i} ({compactor.name})"
         n_events += len(live)
         n_recalls += sum(s.observation is None for s in log.steps)
     assert n_events > 1000 and n_recalls > 50  # the test exercised real work

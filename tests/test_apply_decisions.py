@@ -51,7 +51,7 @@ def test_each_action_in_place() -> None:
     assert summary.kind is ItemKind.SUMMARY and summary.text == "The key is"
     assert summary.oracle == NEEDED and summary.meta == {"source_id": "ep:1:0"}
     assert stub.kind is ItemKind.ARCHIVE_STUB and stub.oracle is None
-    assert stub.text == "[archived ep:3:0: The map is in]"
+    assert stub.text == "[archived 3:0: The map is in]"
     assert stub.n_tokens == TOK.count(stub.text)
     assert a.item_ids() == ["ep:3:0"]
     assert r.summarizer_cost.calls == 1

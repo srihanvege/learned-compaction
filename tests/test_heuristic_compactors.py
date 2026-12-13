@@ -1,7 +1,12 @@
 """full and fifo compactors (ROADMAP T1.4)."""
 
 from lcomp.compactors.base import Compactor
-from lcomp.compactors.heuristics import FifoCompactor, FullCompactor
+from lcomp.compactors.heuristics import (
+    FifoCompactor,
+    FullCompactor,
+    MemGPTPagingCompactor,
+    RecursiveSummaryCompactor,
+)
 from lcomp.core.types import Action, ContextItem, CostRecord, Decision, ItemKind
 
 
@@ -35,3 +40,82 @@ def test_fifo_under_budget_keeps_all() -> None:
 
 def test_neither_uses_archive() -> None:
     assert not FullCompactor().uses_archive and not FifoCompactor().uses_archive
+
+
+# ------------------------------------------------------------------ recursive_summary
+
+
+def _mixed() -> list[ContextItem]:
+    goal = ContextItem("g", ItemKind.GOAL, "goal", 0, n_tokens=5, pinned=True)
+    return [
+        goal,
+        ContextItem("s0", ItemKind.SUMMARY, "old summary", 0, n_tokens=4),
+        ContextItem("o1", ItemKind.OBSERVATION, "x", 1, n_tokens=20),
+        ContextItem("o2", ItemKind.OBSERVATION, "x", 2, n_tokens=20),
+        ContextItem("o3", ItemKind.OBSERVATION, "x", 3, n_tokens=3),
+    ]  # 52 tokens
+
+
+def _acts(compactor: Compactor, items: list[ContextItem], budget: int) -> dict[str, Action]:
+    return {d.item_id: d.action for d in compactor.decide(items, "goal", budget)}
+
+
+def test_recursive_summary_summarizes_oldest_raw_items_first() -> None:
+    c = RecursiveSummaryCompactor(summary_max_tokens=5)
+    assert _acts(c, _mixed(), budget=40) == {
+        "s0": Action.KEEP,
+        "o1": Action.SUMMARIZE,
+        "o2": Action.KEEP,
+        "o3": Action.KEEP,
+    }  # summarizing o1 saves 15: 52 -> 37
+
+
+def test_recursive_summary_skips_items_already_small() -> None:
+    c = RecursiveSummaryCompactor(summary_max_tokens=5)
+    acts = _acts(c, _mixed(), budget=10)
+    assert acts["o3"] is Action.KEEP  # 3 tokens: summarizing cannot shrink it
+    assert acts["o1"] is Action.SUMMARIZE and acts["o2"] is Action.SUMMARIZE
+
+
+def test_recursive_summary_drops_oldest_summaries_last() -> None:
+    c = RecursiveSummaryCompactor(summary_max_tokens=5)
+    acts = _acts(c, _mixed(), budget=20)  # 52 - 15 - 15 = 22 > 20 -> drop summary s0
+    assert acts == {
+        "s0": Action.DROP,
+        "o1": Action.SUMMARIZE,
+        "o2": Action.SUMMARIZE,
+        "o3": Action.KEEP,
+    }
+
+
+def test_target_fraction_compacts_below_budget() -> None:
+    c = RecursiveSummaryCompactor(summary_max_tokens=5, target_fraction=0.5)
+    acts = _acts(c, _mixed(), budget=60)  # target 30 although 52 < 60
+    assert acts["o1"] is Action.SUMMARIZE and acts["o2"] is Action.SUMMARIZE
+
+
+# ------------------------------------------------------------------ memgpt_paging
+
+
+def test_memgpt_archives_oldest_down_to_target() -> None:
+    c = MemGPTPagingCompactor(target_fraction=0.5)
+    acts = _acts(c, _mixed(), budget=60)  # target 30: shed 22 -> s0, o1 archived
+    assert acts == {
+        "s0": Action.ARCHIVE,
+        "o1": Action.ARCHIVE,
+        "o2": Action.KEEP,
+        "o3": Action.KEEP,
+    }
+    assert c.uses_archive
+
+
+def test_memgpt_drops_stale_stubs_instead_of_nesting() -> None:
+    stub = ContextItem("a~arc", ItemKind.ARCHIVE_STUB, "[archived a: x]", 0, n_tokens=6)
+    obs = ContextItem("o", ItemKind.OBSERVATION, "x", 1, n_tokens=6)
+    acts = _acts(MemGPTPagingCompactor(0.5), [stub, obs], budget=10)
+    assert acts == {"a~arc": Action.DROP, "o": Action.ARCHIVE}
+
+
+def test_new_heuristics_conform_to_protocol() -> None:
+    assert isinstance(RecursiveSummaryCompactor(16), Compactor)
+    assert isinstance(MemGPTPagingCompactor(), Compactor)

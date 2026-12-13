@@ -3,18 +3,31 @@
 source) and at runtime (non-oracle compactors never touch a poisoned oracle)."""
 
 import ast
+from collections.abc import Callable
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 import pytest
 
 import lcomp.compactors
-from lcomp.compactors.heuristics import FifoCompactor, FullCompactor
+from lcomp.compactors.base import Compactor
+from lcomp.compactors.heuristics import (
+    FifoCompactor,
+    FullCompactor,
+    MemGPTPagingCompactor,
+    RecursiveSummaryCompactor,
+)
 from lcomp.core.types import ContextItem, ItemKind, OracleInfo
 
 COMPACTOR_DIR = Path(lcomp.compactors.__file__).parent
 ALLOWED = {"oracle.py"}
-NON_ORACLE = [FullCompactor, FifoCompactor]
+NON_ORACLE = [
+    FullCompactor,
+    FifoCompactor,
+    partial(RecursiveSummaryCompactor, summary_max_tokens=1),
+    MemGPTPagingCompactor,
+]
 
 
 def _oracle_accesses(path: Path) -> list[int]:
@@ -63,8 +76,8 @@ class _PoisonedItem(ContextItem):
         return object.__getattribute__(self, name)
 
 
-@pytest.mark.parametrize("cls", NON_ORACLE, ids=lambda c: c.__name__)
-def test_non_oracle_compactors_never_touch_oracle(cls: type) -> None:
+@pytest.mark.parametrize("make", NON_ORACLE, ids=lambda c: c().name)
+def test_non_oracle_compactors_never_touch_oracle(make: Callable[[], Compactor]) -> None:
     items = [
         _PoisonedItem(
             f"o{k}",
@@ -77,7 +90,7 @@ def test_non_oracle_compactors_never_touch_oracle(cls: type) -> None:
         for k in range(10)
     ]
     for budget in (1, 5, 100):
-        cls().decide(items, "goal", budget)  # raises _Poison on any oracle read
+        make().decide(items, "goal", budget)  # raises _Poison on any oracle read
 
 
 def test_poison_trips_on_oracle_compactor() -> None:
