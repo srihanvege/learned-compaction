@@ -1,0 +1,25 @@
+# GPU check for the vLLM actor (T2.1): a few synthetic episodes with the oracle compactor.
+# Run on the GPU machine: uv pip install vllm && uv run python scripts/check_vllm_actor.py configs/synthetic_vllm_check.yaml
+name: synthetic-vllm-check
+master_seed: 0
+budget: 2048
+max_steps: 80
+tokenizer:
+  kind: hf
+  name: Qwen/Qwen3-8B
+env:
+  n_targets: 2
+  n_fact_updates: 2
+  n_constraints: 1
+  n_distractors: 20
+  n_rooms: 8
+actor:
+  kind: vllm
+  model: Qwen/Qwen3-8B
+  temperature: 0.7
+  top_p: 0.95
+  max_tokens: 128
+  chat_template_kwargs:
+    enable_thinking: false
+compactor:
+  kind: oracle
