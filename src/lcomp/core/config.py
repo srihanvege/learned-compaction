@@ -88,6 +88,27 @@ class SyntheticEnvConfig(_Strict):
         return self
 
 
+class SummarizerConfig(_Strict):
+    """``truncate`` is the CPU stub (keeps the first ``max_tokens`` tokens)."""
+
+    kind: Literal["truncate"] = "truncate"
+    max_tokens: int = Field(default=16, gt=0)
+    prompt_version: str = "truncate-v1"  # part of the cache key (ARCHITECTURE.md §7.3)
+
+
+class ArchiveConfig(_Strict):
+    """``dict`` is the CPU stub: exact store plus word-overlap search."""
+
+    kind: Literal["dict"] = "dict"
+    stub_title_tokens: int = Field(default=8, gt=0)  # title length in ARCHIVE_STUB items
+    top_k: int = Field(default=3, gt=0)  # results returned per recall
+
+
+class MemoryConfig(_Strict):
+    summarizer: SummarizerConfig = SummarizerConfig()
+    archive: ArchiveConfig = ArchiveConfig()
+
+
 class ExperimentConfig(_Strict):
     name: str  # cosmetic; excluded from config_hash
     master_seed: int
@@ -95,6 +116,7 @@ class ExperimentConfig(_Strict):
     max_steps: int = Field(default=50, gt=0)
     tokenizer: TokenizerConfig = TokenizerConfig()
     env: SyntheticEnvConfig = SyntheticEnvConfig()
+    memory: MemoryConfig = MemoryConfig()
 
 
 _HASH_EXCLUDE = {"name"}

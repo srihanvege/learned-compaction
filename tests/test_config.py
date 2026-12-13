@@ -92,3 +92,20 @@ def test_synthetic_env_rejects_inconsistent(overrides: dict) -> None:
 
     with pytest.raises(ValidationError):
         SyntheticEnvConfig(**overrides)
+
+
+def test_memory_section_defaults_and_hashing() -> None:
+    base = ExperimentConfig(name="a", master_seed=0, budget=100)
+    assert base.memory.summarizer.kind == "truncate"
+    assert base.memory.archive.kind == "dict"
+    changed = ExperimentConfig.model_validate(
+        {"name": "a", "master_seed": 0, "budget": 100, "memory": {"summarizer": {"max_tokens": 4}}}
+    )
+    assert config_hash(base) != config_hash(changed)
+
+
+def test_memory_section_rejects_bad_values() -> None:
+    with pytest.raises(ValidationError):
+        ExperimentConfig.model_validate(
+            {"name": "a", "master_seed": 0, "budget": 100, "memory": {"archive": {"top_k": 0}}}
+        )
