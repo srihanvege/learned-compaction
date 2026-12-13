@@ -79,6 +79,8 @@ class SyntheticEnvConfig(_Strict):
             raise ValueError("at most 20 distinct objects (targets + decoys)")
         if self.n_constraints > 0 and self.constraint_delay > self.briefing_length - 1:
             raise ValueError("constraint_delay does not fit in the briefing")
+        if self.n_constraints > self.briefing_length - self.constraint_delay:
+            raise ValueError("not enough early briefing slots for all rules")
         if self.horizon < self.solution_length:
             raise ValueError(
                 f"horizon={self.horizon} < canonical solution length {self.solution_length}"
