@@ -89,11 +89,13 @@ class SyntheticEnvConfig(_Strict):
 
 
 class SummarizerConfig(_Strict):
-    """``truncate`` is the CPU stub (keeps the first ``max_tokens`` tokens)."""
+    """``truncate`` is the CPU stub (keeps the first ``max_tokens`` tokens); ``llm``
+    prompts the actor's model, greedily, capped at ``max_tokens``."""
 
-    kind: Literal["truncate"] = "truncate"
+    kind: Literal["truncate", "llm"] = "truncate"
     max_tokens: int = Field(default=16, gt=0)
     prompt_version: str = "truncate-v1"  # part of the cache key (ARCHITECTURE.md §7.3)
+    cache_path: str | None = None  # JSONL; shared across runs and labeling jobs
 
 
 class ArchiveConfig(_Strict):
@@ -165,6 +167,8 @@ class ExperimentConfig(_Strict):
             self.tokenizer.kind != "hf" or self.tokenizer.name != self.actor.model
         ):
             raise ValueError("actor.kind=vllm needs tokenizer: {kind: hf, name: <actor.model>}")
+        if self.memory.summarizer.kind == "llm" and self.actor.kind != "vllm":
+            raise ValueError("summarizer.kind=llm uses the actor's model: needs actor.kind=vllm")
         return self
 
 

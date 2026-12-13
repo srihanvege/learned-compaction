@@ -48,7 +48,7 @@ def test_apply_is_pure(seed: int) -> None:
     warm = run(warm_summarizer)
     assert warm.items == cold.items and warm.forced == cold.forced
     assert warm.archived == cold.archived
-    assert warm.summarizer_cost.calls == 0  # all cached the second time
+    assert warm == cold  # a warm cache changes nothing, cost included
 
     reordered = run(TruncateSummarizer(TOK, 4, "v1"), tuple(reversed(decisions)))
     assert reordered == cold
