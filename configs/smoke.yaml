@@ -1,0 +1,7 @@
+# Minimal CPU-only config: regex tokenizer, small budget.
+name: smoke
+master_seed: 0
+budget: 2048
+max_steps: 50
+tokenizer:
+  kind: regex
