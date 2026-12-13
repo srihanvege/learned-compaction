@@ -1,0 +1,69 @@
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from lcomp.core.config import ExperimentConfig, config_hash, load_config
+
+YAML_A = """
+name: smoke
+master_seed: 3
+budget: 4096
+tokenizer:
+  kind: regex
+"""
+
+YAML_A_REORDERED = """
+tokenizer:
+  kind: regex
+budget: 4096
+master_seed: 3
+name: smoke
+"""
+
+
+def _write(tmp_path: Path, name: str, text: str) -> Path:
+    path = tmp_path / name
+    path.write_text(text)
+    return path
+
+
+def test_identical_configs_hash_identically(tmp_path: Path) -> None:
+    a = load_config(_write(tmp_path, "a.yaml", YAML_A))
+    b = load_config(_write(tmp_path, "b.yaml", YAML_A))
+    assert config_hash(a) == config_hash(b)
+
+
+def test_reordered_yaml_keys_hash_identically(tmp_path: Path) -> None:
+    a = load_config(_write(tmp_path, "a.yaml", YAML_A))
+    b = load_config(_write(tmp_path, "b.yaml", YAML_A_REORDERED))
+    assert config_hash(a) == config_hash(b)
+
+
+def test_explicit_default_hashes_like_omitted(tmp_path: Path) -> None:
+    a = load_config(_write(tmp_path, "a.yaml", YAML_A))
+    b = load_config(_write(tmp_path, "b.yaml", YAML_A + "max_steps: 50\n"))
+    assert a.max_steps == 50
+    assert config_hash(a) == config_hash(b)
+
+
+def test_different_values_hash_differently(tmp_path: Path) -> None:
+    a = load_config(_write(tmp_path, "a.yaml", YAML_A))
+    b = load_config(_write(tmp_path, "b.yaml", YAML_A.replace("4096", "2048")))
+    assert config_hash(a) != config_hash(b)
+
+
+def test_name_does_not_affect_hash() -> None:
+    a = ExperimentConfig(name="x", master_seed=0, budget=10)
+    b = ExperimentConfig(name="y", master_seed=0, budget=10)
+    assert config_hash(a) == config_hash(b)
+
+
+def test_unknown_keys_are_rejected(tmp_path: Path) -> None:
+    with pytest.raises(ValidationError):
+        load_config(_write(tmp_path, "a.yaml", YAML_A + "budgt: 1\n"))
+
+
+def test_hf_tokenizer_requires_name() -> None:
+    with pytest.raises(ValidationError):
+        ExperimentConfig(name="x", master_seed=0, budget=10, tokenizer={"kind": "hf"})

@@ -192,6 +192,7 @@ Protocols (abridged):
 ```python
 class Env(Protocol):
     env_id: str
+
     def reset(self, seed: int) -> Observation: ...
     def goal(self) -> str: ...
     def step(self, action: str) -> tuple[Observation, bool, StepInfo]: ...
@@ -204,8 +205,9 @@ class Actor(Protocol):
 
 class Compactor(Protocol):
     name: str
+
     def decide(self, items: list[ContextItem], goal: str, budget: int) -> list[Decision]: ...
-    def last_cost(self) -> CostRecord: ...   # compute of the last decide(), for the ledger
+    def last_cost(self) -> CostRecord: ...  # compute of the last decide(), for the ledger
 ```
 
 ## 6. Episode loop (`runner/episode.py`)
