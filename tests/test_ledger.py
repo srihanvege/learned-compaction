@@ -14,7 +14,7 @@ def test_records_each_component_separately() -> None:
     assert led.actor == CostRecord(calls=2, input_tokens=150, output_tokens=15)
     assert led.summarizer == CostRecord(calls=1, input_tokens=20, output_tokens=8)
     assert led.compactor == CostRecord(calls=2, input_tokens=30, output_tokens=0)
-    assert led.total_tokens == 233
+    assert led.total_tokens == 165 + 28 + 30
 
 
 def test_freeze_is_a_snapshot() -> None:
