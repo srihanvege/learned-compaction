@@ -13,7 +13,7 @@ NEEDED = OracleInfo(needed_later=True)
 
 
 def _setup() -> tuple[ContextManager, TruncateSummarizer, DictArchive]:
-    cm = ContextManager("ep", 1000, TOK)
+    cm = ContextManager("ep", 1000, TOK)  # roomy: no fallback
     cm.add(ItemKind.GOAL, "Collect the key.", 0, pinned=True)
     cm.add(ItemKind.OBSERVATION, "The key is in the attic.", 1, oracle=NEEDED)  # ep:1:0
     cm.add(ItemKind.OBSERVATION, "Rain taps softly against the glass.", 2)  # ep:2:0

@@ -11,6 +11,10 @@ Replay (T1.5) depends on this.
 Decisions run in a fixed order: DROP, ARCHIVE, SUMMARIZE, KEEP. Each item keeps
 its position: a SUMMARIZE or ARCHIVE replaces the item in place with a SUMMARY or
 ARCHIVE_STUB whose id is derived from the source id.
+
+Budget fallback (§7.2): if the policy's result is still over budget, the oldest
+unpinned items are dropped until it fits. Those drops are returned separately in
+``forced`` and never mixed into the policy's decisions.
 """
 
 from __future__ import annotations
@@ -43,8 +47,16 @@ class ApplyResult:
     items: tuple[ContextItem, ...]  # the new context, in order
     archived: tuple[ContextItem, ...]  # originals to store in the archive
     summarizer_cost: CostRecord
+    forced: tuple[Decision, ...]  # budget-fallback drops, applied after the policy
+    budget: int
     tokens_before: int
+    tokens_after_policy: int  # before the fallback ran
     tokens_after: int
+
+    @property
+    def fits(self) -> bool:
+        """False only when pinned items alone exceed the budget."""
+        return self.tokens_after <= self.budget
 
 
 def validate_decisions(items: tuple[ContextItem, ...], decisions: tuple[Decision, ...]) -> None:
@@ -71,6 +83,7 @@ def apply_decisions(
     summarizer: Summarizer,
     tokenizer: Tokenizer,
     stub_title_tokens: int,
+    budget: int,
 ) -> ApplyResult:
     validate_decisions(items, decisions)
     action = {d.item_id: d.action for d in decisions}
@@ -107,14 +120,36 @@ def apply_decisions(
                     oracle=item.oracle,
                 )
 
-    new_items = tuple(s for s in slots if s is not None)
+    after_policy = tuple(s for s in slots if s is not None)
+    final, forced = budget_fallback(after_policy, budget)
     return ApplyResult(
-        items=new_items,
+        items=final,
         archived=tuple(archived),
         summarizer_cost=cost,
+        forced=forced,
+        budget=budget,
         tokens_before=total_tokens(items),
-        tokens_after=total_tokens(new_items),
+        tokens_after_policy=total_tokens(after_policy),
+        tokens_after=total_tokens(final),
     )
+
+
+def budget_fallback(
+    items: tuple[ContextItem, ...], budget: int
+) -> tuple[tuple[ContextItem, ...], tuple[Decision, ...]]:
+    """Drop the oldest unpinned items (list order) until the context fits."""
+    excess = total_tokens(items) - budget
+    dropped: set[str] = set()
+    forced: list[Decision] = []
+    for item in items:
+        if excess <= 0:
+            break
+        if item.pinned:
+            continue
+        dropped.add(item.item_id)
+        forced.append(Decision(item.item_id, Action.DROP))
+        excess -= item.n_tokens
+    return tuple(i for i in items if i.item_id not in dropped), tuple(forced)
 
 
 def _derived(
@@ -198,7 +233,12 @@ class ContextManager:
         stub_title_tokens: int,
     ) -> ApplyResult:
         result = apply_decisions(
-            self._items, tuple(decisions), summarizer, self.tokenizer, stub_title_tokens
+            self._items,
+            tuple(decisions),
+            summarizer,
+            self.tokenizer,
+            stub_title_tokens,
+            self.budget,
         )
         for item in result.archived:
             archive.put(item)
