@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from enum import Enum, StrEnum
 from typing import Any
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # v2: EpisodeLog.initial_observation
 
 
 class ItemKind(StrEnum):
@@ -171,6 +171,7 @@ class EpisodeLog:
     config_hash: str
     system_prompt: str
     goal: str
+    initial_observation: Observation  # from env.reset(); replay starts here
     steps: list[StepRecord] = field(default_factory=list)
     compaction_events: list[CompactionEvent] = field(default_factory=list)
     outcome: Outcome | None = None  # None until the episode finishes

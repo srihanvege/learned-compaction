@@ -177,6 +177,7 @@ class EpisodeLog:
     schema_version: int
     episode_id: str; env_id: str; seed: int; config_hash: str
     system_prompt: str; goal: str       # needed to rebuild the pinned items on replay
+    initial_observation: Observation    # env.reset() output; replay starts here (v2)
     steps: list[StepRecord]
     compaction_events: list[CompactionEvent]
     outcome: Outcome | None             # None until the episode finishes
@@ -185,7 +186,8 @@ class EpisodeLog:
 
 Logs are JSONL, one `EpisodeLog` per line (`core/logio.py`). Serialization is
 deterministic (sorted keys). Reading a log with a different `schema_version` raises
-`SchemaVersionError`.
+`SchemaVersionError`. Current version: 2 (v1 lacked `initial_observation`, so it
+could not be replayed from the log alone; no v1 logs were ever produced).
 
 Protocols (abridged):
 

@@ -65,6 +65,7 @@ def make_episode_log() -> EpisodeLog:
         config_hash="abc123",
         system_prompt="You are an agent.",
         goal="Open the door.",
+        initial_observation=Observation(text="You wake up.", step=0, oracle=oracle),
         steps=steps,
         compaction_events=[event],
         outcome=Outcome(success=True, reward=0.75, constraint_violations=("c0",), n_constraints=1),

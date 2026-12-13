@@ -71,7 +71,7 @@ def run_episode(
     cm = ContextManager(episode_id, settings.budget, tokenizer)
     tools = [RECALL_TOOL] if compactor.uses_archive else []
 
-    obs = env.reset(seed)
+    obs = first_obs = env.reset(seed)
     goal = env.goal()
     cm.add(ItemKind.SYSTEM, settings.system_prompt, 0, pinned=True)
     cm.add(ItemKind.GOAL, goal, 0, pinned=True)
@@ -145,6 +145,7 @@ def run_episode(
         config_hash=settings.config_hash,
         system_prompt=settings.system_prompt,
         goal=goal,
+        initial_observation=first_obs,
         steps=steps,
         compaction_events=events,
         outcome=env.outcome(),

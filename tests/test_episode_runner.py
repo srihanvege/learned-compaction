@@ -136,3 +136,9 @@ def test_recall_offered_only_with_archive_and_logged() -> None:
     plain = _RecallingActor()
     _run(FifoCompactor(), budget=140, actor=plain)
     assert all(t == [] for t in plain.tools_seen)
+
+
+def test_log_records_initial_observation() -> None:
+    log = _run(FullCompactor(), budget=10_000, seed=4)
+    env = SyntheticEnv(ENV_CFG)
+    assert log.initial_observation == env.reset(4)

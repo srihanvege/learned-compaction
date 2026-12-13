@@ -93,6 +93,7 @@ def _random_log(rng: random.Random) -> EpisodeLog:
         config_hash=f"{rng.getrandbits(64):016x}",
         system_prompt=_text(rng),
         goal=_text(rng),
+        initial_observation=Observation(text=_text(rng), step=0),
         steps=steps,
         compaction_events=events,
         outcome=outcome,
