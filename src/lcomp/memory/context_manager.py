@@ -2,14 +2,30 @@
 
 ``render()`` is deterministic: the same items always produce the same string.
 Budget math uses the sum of ``item.n_tokens``, each counted with ``core.tokens``.
+
+``apply_decisions`` is a pure function of ``(items, decisions, summarizer cache)``:
+it returns the new item list and the items to archive, and changes nothing else
+(the summarizer cache only memoizes). ``ContextManager.apply`` commits its result.
+Replay (T1.5) depends on this.
+
+Decisions run in a fixed order: DROP, ARCHIVE, SUMMARIZE, KEEP. Each item keeps
+its position: a SUMMARIZE or ARCHIVE replaces the item in place with a SUMMARY or
+ARCHIVE_STUB whose id is derived from the source id.
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from lcomp.core.tokens import Tokenizer
-from lcomp.core.types import ContextItem, ItemKind, OracleInfo
+from lcomp.core.types import Action, ContextItem, CostRecord, Decision, ItemKind, OracleInfo
+from lcomp.memory.archive import DictArchive, stub_text
+from lcomp.memory.summarizer import Summarizer
+
+APPLY_ORDER: tuple[Action, ...] = (Action.DROP, Action.ARCHIVE, Action.SUMMARIZE, Action.KEEP)
+SUMMARY_SUFFIX = "~sum"
+STUB_SUFFIX = "~arc"
 
 SEPARATOR = "\n"
 
@@ -20,6 +36,109 @@ def total_tokens(items: tuple[ContextItem, ...] | list[ContextItem]) -> int:
 
 def render_items(items: tuple[ContextItem, ...] | list[ContextItem]) -> str:
     return SEPARATOR.join(item.text for item in items)
+
+
+@dataclass(frozen=True)
+class ApplyResult:
+    items: tuple[ContextItem, ...]  # the new context, in order
+    archived: tuple[ContextItem, ...]  # originals to store in the archive
+    summarizer_cost: CostRecord
+    tokens_before: int
+    tokens_after: int
+
+
+def validate_decisions(items: tuple[ContextItem, ...], decisions: tuple[Decision, ...]) -> None:
+    """Exactly one decision per unpinned item, none for pinned or unknown items."""
+    by_id = {item.item_id: item for item in items}
+    seen: set[str] = set()
+    for d in decisions:
+        if d.item_id in seen:
+            raise ValueError(f"duplicate decision for {d.item_id!r}")
+        seen.add(d.item_id)
+        item = by_id.get(d.item_id)
+        if item is None:
+            raise ValueError(f"decision for unknown item {d.item_id!r}")
+        if item.pinned:
+            raise ValueError(f"decision for pinned item {d.item_id!r}")
+    missing = [i.item_id for i in items if not i.pinned and i.item_id not in seen]
+    if missing:
+        raise ValueError(f"no decision for unpinned items {missing}")
+
+
+def apply_decisions(
+    items: tuple[ContextItem, ...],
+    decisions: tuple[Decision, ...],
+    summarizer: Summarizer,
+    tokenizer: Tokenizer,
+    stub_title_tokens: int,
+) -> ApplyResult:
+    validate_decisions(items, decisions)
+    action = {d.item_id: d.action for d in decisions}
+    slots: list[ContextItem | None] = list(items)
+    archived: list[ContextItem] = []
+    cost = CostRecord()
+
+    for phase in APPLY_ORDER:
+        for pos, item in enumerate(items):
+            if item.pinned or action[item.item_id] is not phase:
+                continue
+            if phase is Action.DROP:
+                slots[pos] = None
+            elif phase is Action.ARCHIVE:
+                archived.append(item)
+                title = tokenizer.truncate(item.text, stub_title_tokens)
+                slots[pos] = _derived(
+                    item,
+                    ItemKind.ARCHIVE_STUB,
+                    stub_text(item.item_id, title),
+                    STUB_SUFFIX,
+                    tokenizer,
+                    oracle=None,
+                )
+            elif phase is Action.SUMMARIZE:
+                result = summarizer.summarize(item.text)
+                cost = cost + result.cost
+                slots[pos] = _derived(
+                    item,
+                    ItemKind.SUMMARY,
+                    result.text,
+                    SUMMARY_SUFFIX,
+                    tokenizer,
+                    oracle=item.oracle,
+                )
+
+    new_items = tuple(s for s in slots if s is not None)
+    return ApplyResult(
+        items=new_items,
+        archived=tuple(archived),
+        summarizer_cost=cost,
+        tokens_before=total_tokens(items),
+        tokens_after=total_tokens(new_items),
+    )
+
+
+def _derived(
+    source: ContextItem,
+    kind: ItemKind,
+    text: str,
+    suffix: str,
+    tokenizer: Tokenizer,
+    oracle: OracleInfo | None,
+) -> ContextItem:
+    """A SUMMARY or ARCHIVE_STUB standing in for ``source`` at the same position.
+
+    A summary inherits the source's oracle: ground truth about the source, not a
+    claim that the summary kept the needed fact. A stub holds no fact itself.
+    """
+    return ContextItem(
+        item_id=source.item_id + suffix,
+        kind=kind,
+        text=text,
+        step_created=source.step_created,
+        n_tokens=tokenizer.count(text),
+        meta={"source_id": source.item_id},
+        oracle=oracle,
+    )
 
 
 class ContextManager:
@@ -70,3 +189,18 @@ class ContextManager:
 
     def render(self) -> str:
         return render_items(self._items)
+
+    def apply(
+        self,
+        decisions: list[Decision] | tuple[Decision, ...],
+        summarizer: Summarizer,
+        archive: DictArchive,
+        stub_title_tokens: int,
+    ) -> ApplyResult:
+        result = apply_decisions(
+            self._items, tuple(decisions), summarizer, self.tokenizer, stub_title_tokens
+        )
+        for item in result.archived:
+            archive.put(item)
+        self._items = result.items
+        return result
