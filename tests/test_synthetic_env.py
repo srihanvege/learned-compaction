@@ -84,3 +84,20 @@ def test_same_seed_same_trajectory() -> None:
         return _play(env, list(env.scenario.solution))
 
     assert run() == run()
+
+
+def test_action_phase_status_lines_are_needed() -> None:
+    env = SyntheticEnv(SyntheticEnvConfig(n_targets=1, n_constraints=0, n_fact_updates=0))
+    env.reset(seed=0)
+    s = env.scenario
+    room, obj = s.final_rooms[0], s.targets[0]
+    obs, _ = _play(env, ["wait"] * len(s.briefing) + [f"go {room}", "wait", f"take {obj}", "done"])
+    action_phase = obs[len(s.briefing) :]
+    labels = [(o.text.split(".")[0], o.oracle.needed_later) for o in action_phase if o.oracle]
+    assert labels == [
+        ("The briefing is over", True),
+        (f"You are in the {room}", True),
+        ("Nothing happens", False),
+        (f"You take the {obj}", True),
+        ("You declare the task finished", False),
+    ]

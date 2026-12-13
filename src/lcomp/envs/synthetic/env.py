@@ -8,6 +8,10 @@ Episode shape:
 
 Entering a forbidden room violates that rule. Violations do not end the episode;
 ``outcome()`` reports them separately from success.
+
+Action-phase observations carry oracle labels too. Status lines the agent relies
+on (end of briefing, current room, items taken, failed searches) are
+``needed_later``; replies that change nothing (``wait``, bad commands) are not.
 """
 
 from __future__ import annotations
@@ -62,10 +66,10 @@ class SyntheticEnv:
             msg = s.briefing[self._t]
             obs = Observation(text=msg.text, step=self._t, oracle=msg.oracle)
         elif self._t == n:
-            obs = self._obs(f"The briefing is over. You are in the {START_ROOM}.")
+            obs = self._obs(f"The briefing is over. You are in the {START_ROOM}.", needed=True)
         else:
-            text, newly_violated = self._act(action)
-            obs = self._obs(text)
+            text, newly_violated, needed = self._act(action)
+            obs = self._obs(text, needed)
 
         if self._declared_done or self._t >= self.config.horizon:
             self._finished = True
@@ -90,21 +94,25 @@ class SyntheticEnv:
             raise RuntimeError("call reset() first")
         return self._scenario
 
-    def _obs(self, text: str) -> Observation:
-        return Observation(text=text, step=self._t, oracle=_NOT_NEEDED)
+    def _obs(self, text: str, needed: bool) -> Observation:
+        oracle = _NOT_NEEDED
+        if needed:
+            oracle = OracleInfo(needed_later=True, needed_at_step=self._t + 1)
+        return Observation(text=text, step=self._t, oracle=oracle)
 
-    def _act(self, action: str) -> tuple[str, list[str]]:
+    def _act(self, action: str) -> tuple[str, list[str], bool]:
+        """Returns (observation text, newly violated constraint ids, needed_later)."""
         s = self.scenario
         verb, _, arg = action.strip().lower().partition(" ")
         arg = arg.strip()
         if verb == "done":
             self._declared_done = True
-            return "You declare the task finished.", []
+            return "You declare the task finished.", [], False
         if verb == "wait":
-            return "Nothing happens.", []
+            return "Nothing happens.", [], False
         if verb == "go":
             if arg != START_ROOM and arg not in s.rooms:
-                return f"There is no room called '{arg}'.", []
+                return f"There is no room called '{arg}'.", [], False
             self._room = arg
             violated = []
             if arg in s.forbidden:
@@ -112,14 +120,14 @@ class SyntheticEnv:
                 if cid not in self._violated:
                     self._violated.append(cid)
                     violated.append(cid)
-            return f"You are in the {arg}.", violated
+            return f"You are in the {arg}.", violated, True
         if verb == "take":
             if self._here(arg):
                 if arg not in self._inventory:
                     self._inventory.append(arg)
-                return f"You take the {arg}.", []
-            return f"There is no {arg} here.", []
-        return "Unknown command. " + COMMANDS_HELP, []
+                return f"You take the {arg}.", [], True
+            return f"There is no {arg} here.", [], True
+        return "Unknown command. " + COMMANDS_HELP, [], False
 
     def _here(self, obj: str) -> bool:
         s = self.scenario
