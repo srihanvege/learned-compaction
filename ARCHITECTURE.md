@@ -107,69 +107,85 @@ learned-compaction/
 
 ## 5. Core types (`lcomp/core/types.py`)
 
-These are the contract between components. Sketch, not final code:
+These are the contract between components. `types.py` is authoritative; this
+section summarizes it. Schema version: **1**.
 
 ```python
-class ItemKind(str, Enum):
-    SYSTEM = "system"  # pinned, never compacted
-    GOAL = "goal"  # task statement; compactable in ablations only
-    OBSERVATION = "observation"
-    ACTOR_TURN = "actor_turn"  # actor reasoning + action
-    TOOL_RESULT = "tool_result"
-    SUMMARY = "summary"  # produced by SUMMARIZE
-    ARCHIVE_STUB = "archive_stub"  # "[archived #17: kitchen inventory]"
+SCHEMA_VERSION = 1
 
+class ItemKind(StrEnum):   # system, goal, observation, actor_turn, tool_result,
+                           # summary, archive_stub
+class Action(StrEnum):     # keep, summarize, archive, drop
 
-class Action(str, Enum):
-    KEEP = "keep"
-    SUMMARIZE = "summarize"
-    ARCHIVE = "archive"
-    DROP = "drop"
-
+@dataclass(frozen=True)
+class OracleInfo:          # synthetic env only; NEVER visible to non-oracle compactors
+    needed_later: bool
+    needed_at_step: int | None = None
+    superseded: bool = False
+    is_constraint: bool = False
+    fact_ids: tuple[str, ...] = ()
 
 @dataclass(frozen=True)
 class ContextItem:
-    item_id: str  # stable, e.g. f"{episode_id}:{step}:{idx}"
+    item_id: str               # stable, e.g. f"{episode_id}:{step}:{idx}"
     kind: ItemKind
     text: str
     step_created: int
-    n_tokens: int  # computed with core.tokens, never ad hoc
+    n_tokens: int              # computed with core.tokens, never ad hoc
     pinned: bool = False
-    meta: dict  # e.g. times_referenced, source tool
-    oracle: OracleInfo | None  # synthetic env only; NEVER visible to non-oracle compactors
-
+    meta: dict[str, Any] = {}  # e.g. times_referenced, source tool
+    oracle: OracleInfo | None = None
 
 @dataclass(frozen=True)
-class Decision:
-    item_id: str
-    action: Action
-    logprob: float | None  # set by learned policies, needed for RL
+class Decision:     item_id: str; action: Action; logprob: float | None = None
+class CostRecord:   calls: int; input_tokens: int; output_tokens: int
+class Ledger:       actor: CostRecord; summarizer: CostRecord; compactor: CostRecord
+class ToolSpec:     name: str; description: str
+class Observation:  text: str; step: int; oracle: OracleInfo | None
+class StepInfo:     constraint_violations: tuple[str, ...]; meta: dict
+class ActorOutput:  text: str; action: str | None; recall_query: str | None;
+                    input_tokens: int; output_tokens: int
 
+@dataclass(frozen=True)
+class StepRecord:
+    step: int
+    sample_seed: int
+    context_tokens: int                 # rendered context size fed to the actor
+    actor_output: ActorOutput
+    observation: Observation | None     # None for recall steps
+    recalled_item_ids: tuple[str, ...]  # archive hits for recall steps
+    done: bool
 
-@dataclass
+@dataclass(frozen=True)
 class CompactionEvent:
     step: int
     budget: int
-    items_before: list[str]  # item_ids
-    decisions: list[Decision]
-    forced: list[Decision]  # budget fallback applied AFTER policy (section 7.2)
-    tokens_before: int
-    tokens_after: int
+    items_before: tuple[str, ...]       # item_ids
+    decisions: tuple[Decision, ...]
+    forced: tuple[Decision, ...]        # budget fallback applied AFTER policy (section 7.2)
+    tokens_before: int; tokens_after: int
     compactor_cost: CostRecord
 
+@dataclass(frozen=True)
+class Outcome:
+    success: bool; reward: float
+    constraint_violations: tuple[str, ...]   # ids of violated constraints
+    n_constraints: int                       # constraints present in the episode
 
 @dataclass
 class EpisodeLog:
     schema_version: int
-    episode_id: str
-    env_id: str
-    seed: int
-    config_hash: str
-    steps: list[StepRecord]  # actor I/O, env actions, observations
+    episode_id: str; env_id: str; seed: int; config_hash: str
+    system_prompt: str; goal: str       # needed to rebuild the pinned items on replay
+    steps: list[StepRecord]
     compaction_events: list[CompactionEvent]
-    outcome: Outcome  # success, reward, constraint_violations
-    ledger: Ledger  # actor/summarizer/compactor tokens
+    outcome: Outcome | None             # None until the episode finishes
+    ledger: Ledger
 ```
+
+Logs are JSONL, one `EpisodeLog` per line (`core/logio.py`). Serialization is
+deterministic (sorted keys). Reading a log with a different `schema_version` raises
+`SchemaVersionError`.
 
 Protocols (abridged):
 
