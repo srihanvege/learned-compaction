@@ -109,6 +109,12 @@ class MemoryConfig(_Strict):
     archive: ArchiveConfig = ArchiveConfig()
 
 
+class ActorConfig(_Strict):
+    """``mock`` is the scripted CPU actor; the vLLM actor arrives in T2.1."""
+
+    kind: Literal["mock"] = "mock"
+
+
 class CompactorConfig(_Strict):
     """Which compactor runs when the context goes over budget."""
 
@@ -129,6 +135,7 @@ class ExperimentConfig(_Strict):
     tokenizer: TokenizerConfig = TokenizerConfig()
     env: SyntheticEnvConfig = SyntheticEnvConfig()
     memory: MemoryConfig = MemoryConfig()
+    actor: ActorConfig = ActorConfig()
     compactor: CompactorConfig = CompactorConfig()
     system_prompt: str = DEFAULT_SYSTEM_PROMPT
 
