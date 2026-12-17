@@ -11,8 +11,9 @@ import statistics
 from dataclasses import dataclass
 from pathlib import Path
 
-from lcomp.core.config import load_config
+from lcomp.core.config import LabelingConfig, load_config
 from lcomp.core.logio import read_episode_logs
+from lcomp.eval.cost import estimate_labeling
 from lcomp.eval.metrics import RunMetrics, run_metrics
 from lcomp.runner.sweep import read_timings
 
@@ -94,3 +95,53 @@ def results_table(cells: list[CellResult]) -> str:
     lines = ["| " + " | ".join(COLUMNS) + " |", "|" + "---|" * len(COLUMNS)]
     lines += ["| " + " | ".join(r) + " |" for r in rows]
     return "\n".join(lines) + "\n"
+
+
+# --------------------------------------------------------------------------- cost
+
+
+def cost_table(sweep_dir: Path, labeling: LabelingConfig) -> str:
+    """Per-cell cost of one episode and of counterfactually labeling ``n_episodes``
+    episodes collected under that cell's compactor (``eval.cost``)."""
+    header = (
+        "compactor",
+        "budget",
+        "s/ep",
+        "tok/ep",
+        "events/ep",
+        "branches/ep",
+        "label tok/ep",
+        "label s/ep",
+        f"label GPU-h ({labeling.n_episodes} ep)",
+    )
+    lines = ["| " + " | ".join(header) + " |", "|" + "---|" * len(header)]
+    for d in sorted((sweep_dir / "cells").iterdir()):
+        if not (d / "logs" / "episodes.jsonl").exists():
+            continue
+        cfg = load_config(d / "config.yaml")
+        logs = read_episode_logs(d / "logs" / "episodes.jsonl")
+        timings = read_timings(d) if (d / "logs" / "timings.jsonl").exists() else None
+        seconds = {t.episode_id: t.seconds for t in timings} if timings else None
+        est = estimate_labeling(logs, labeling, seconds)
+        sec_ep = statistics.fmean(seconds.values()) if seconds else None
+        row = (
+            cfg.compactor.kind,
+            str(cfg.budget),
+            _num(sec_ep, 2),
+            _num(statistics.fmean(log.ledger.total_tokens for log in logs)),
+            _num(est.labeled_events_per_episode, 1),
+            _num(est.continuations_per_episode),
+            _num(est.tokens_per_episode),
+            _num(est.seconds_per_episode, 1),
+            _num(est.total_gpu_hours, 1),
+        )
+        lines.append("| " + " | ".join(row) + " |")
+    plan = (
+        f"Plan: K={labeling.k_continuations}, {labeling.n_alternatives} alternatives, "
+        f"<={labeling.max_items_per_event} items/event, events/episode="
+        f"{labeling.events_per_episode or 'all'}, {labeling.n_episodes} episodes. "
+        "Seconds are sequential (no batching of continuations)."
+    )
+    if labeling.gpu_hours_budget is not None:
+        plan += f" Budget: {labeling.gpu_hours_budget:g} GPU-hours."
+    return plan + "\n\n" + "\n".join(lines) + "\n"

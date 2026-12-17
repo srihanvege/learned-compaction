@@ -201,6 +201,7 @@ class LabelingConfig(_Strict):
     max_items_per_event: int = Field(default=5, gt=0)
     events_per_episode: int | None = Field(default=None, gt=0)  # None: every event
     n_episodes: int = Field(default=2000, gt=0)
+    gpu_hours_budget: float | None = Field(default=None, gt=0)  # what you can afford
 
 
 DEFAULT_SYSTEM_PROMPT = (
