@@ -217,6 +217,47 @@ class ExperimentConfig(_Strict):
         return self
 
 
+class SweepConfig(_Strict):
+    """A grid of experiments over one base config (ROADMAP T2.4, M2 results table).
+
+    Every cell is ``base`` with one ``compactors`` entry and one ``budgets`` entry.
+    Tasks are screened first (ARCHITECTURE.md §9.3): ``n_candidates`` task indices
+    run ``filter.n_full_runs`` times with the ``full`` compactor at ``full_budget``
+    and once per run with ``fifo`` at the tightest budget. The first ``n_tasks``
+    kept tasks, in index order, then run in every cell ``repeats`` times.
+    """
+
+    name: str
+    base: ExperimentConfig  # budget and compactor are overridden per cell
+    budgets: list[int] = Field(min_length=1)
+    compactors: list[CompactorConfig] = Field(min_length=1)
+    full_budget: int = Field(gt=0)  # the filter's "full context"; >= every budget
+    n_candidates: int = Field(gt=0)
+    n_tasks: int = Field(gt=0)
+    repeats: int = Field(default=1, gt=0)
+    filter: TaskFilterConfig = TaskFilterConfig()
+
+    @model_validator(mode="before")
+    @classmethod
+    def _base_named_after_sweep(cls, data: object) -> object:
+        if isinstance(data, dict) and isinstance(data.get("base"), dict):
+            data = {**data, "base": {"name": data.get("name", "sweep"), **data["base"]}}
+        return data
+
+    @model_validator(mode="after")
+    def _consistent(self) -> SweepConfig:
+        if any(b <= 0 for b in self.budgets) or self.budgets != sorted(set(self.budgets)):
+            raise ValueError("budgets must be positive, unique, and ascending")
+        if self.full_budget < self.budgets[-1]:
+            raise ValueError("full_budget must be at least the largest budget")
+        kinds = [c.kind for c in self.compactors]
+        if len(set(kinds)) != len(kinds):
+            raise ValueError("each compactor kind may appear once per sweep")
+        if self.n_tasks > self.n_candidates:
+            raise ValueError("n_tasks cannot exceed n_candidates")
+        return self
+
+
 _HASH_EXCLUDE = {"name"}
 
 
@@ -230,9 +271,17 @@ def config_hash(config: BaseModel) -> str:
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16]
 
 
-def load_config(path: Path) -> ExperimentConfig:
+def _load_mapping(path: Path) -> dict[str, object]:
     with path.open(encoding="utf-8") as f:
         data = yaml.safe_load(f)
     if not isinstance(data, dict):
         raise ValueError(f"{path}: expected a YAML mapping at the top level")
-    return ExperimentConfig.model_validate(data)
+    return data
+
+
+def load_config(path: Path) -> ExperimentConfig:
+    return ExperimentConfig.model_validate(_load_mapping(path))
+
+
+def load_sweep(path: Path) -> SweepConfig:
+    return SweepConfig.model_validate(_load_mapping(path))
