@@ -105,8 +105,10 @@ def run_episode(
     seed: int,
     episode_id: str | None = None,
     on_compaction: CompactionObserver | None = None,
+    run: int = 0,
 ) -> EpisodeLog:
-    episode_id = episode_id or f"{env.env_id}-s{seed}"
+    """``run`` > 0 replays the same task with fresh actor samples (``actor_seed``)."""
+    episode_id = episode_id or f"{env.env_id}-s{seed}" + (f"-r{run}" if run else "")
     ledger = LedgerBuilder()
     archive = settings.make_archive()
     cm = ContextManager(episode_id, settings.budget, tokenizer)
@@ -150,7 +152,7 @@ def run_episode(
                 )
 
         context = cm.render()
-        sample_seed = actor_seed(seed, t)
+        sample_seed = actor_seed(seed, t, run)
         out = actor.act(context, tools, sample_seed)
         ledger.record("actor", out.input_tokens, out.output_tokens)
         add_actor_turn(cm, out, t)

@@ -60,3 +60,14 @@ def test_vllm_engine_derive_shares_model_without_vllm() -> None:
     assert greedy._llm is llm
     assert (greedy.config.temperature, greedy.config.max_tokens) == (0.0, 48)
     assert engine.config.temperature == 0.7  # original untouched
+
+
+def test_repeat_runs_share_the_task_but_not_actor_samples() -> None:
+    cfg = _cfg(compactor={"kind": "full"})
+    r0 = run_configured_episode(cfg, 3)
+    r1 = run_configured_episode(cfg, 3, run=1)
+    assert r0.seed == r1.seed and r0.env_id == r1.env_id  # same task for the filter
+    assert r0.episode_id == "synthetic-00003" and r1.episode_id == "synthetic-00003-r1"
+    assert [s.sample_seed for s in r0.steps] != [s.sample_seed for s in r1.steps]
+    again = run_configured_episode(cfg, 3, run=1)
+    assert episode_log_to_json(again) == episode_log_to_json(r1)

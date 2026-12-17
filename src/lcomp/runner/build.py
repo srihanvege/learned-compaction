@@ -6,7 +6,8 @@ once and the LLM summarizer shares it through a greedy derived engine. Env,
 compactor, and archive are fresh per episode.
 
 Seeds: episode ``i`` of an experiment uses env seed
-``derive_seed(master_seed, "env", i)``; actor seeds derive from that.
+``derive_seed(master_seed, "env", i)``; actor seeds derive from that and the
+repeat-run index.
 """
 
 from __future__ import annotations
@@ -135,10 +136,17 @@ def build_runtime(config: ExperimentConfig) -> Runtime:
     return Runtime(tokenizer, actor, summarizer)
 
 
+def episode_id(config: ExperimentConfig, index: int, run: int = 0) -> str:
+    return f"{config.env.kind}-{index:05d}" + (f"-r{run}" if run else "")
+
+
 def run_configured_episode(
-    config: ExperimentConfig, index: int, runtime: Runtime | None = None
+    config: ExperimentConfig, index: int, runtime: Runtime | None = None, run: int = 0
 ) -> EpisodeLog:
-    """Episode ``index`` of the experiment. Pass ``runtime`` to reuse a loaded model."""
+    """Episode ``index`` of the experiment. Pass ``runtime`` to reuse a loaded model.
+
+    ``run`` repeats task ``index`` (same env seed) with fresh actor sample seeds.
+    """
     rt = runtime or build_runtime(config)
     return run_episode(
         env=SyntheticEnv(config.env),
@@ -153,5 +161,6 @@ def run_configured_episode(
         tokenizer=rt.tokenizer,
         settings=episode_settings(config),
         seed=episode_seed(config, index),
-        episode_id=f"{config.env.kind}-{index:05d}",
+        episode_id=episode_id(config, index, run),
+        run=run,
     )

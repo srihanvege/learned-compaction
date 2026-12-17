@@ -22,3 +22,19 @@ def test_non_negative_63_bit() -> None:
     for i in range(1000):
         s = derive_seed(i, "x")
         assert 0 <= s < 2**63
+
+
+def test_run_zero_keeps_original_actor_seeds() -> None:
+    assert actor_seed(9, 4, run=0) == actor_seed(9, 4) == derive_seed(9, "actor", 4)
+
+
+def test_repeat_runs_get_distinct_actor_seeds() -> None:
+    seeds = {actor_seed(9, t, run) for t in range(30) for run in range(3)}
+    assert len(seeds) == 90
+
+
+def test_negative_run_rejected() -> None:
+    import pytest
+
+    with pytest.raises(ValueError):
+        actor_seed(1, 1, run=-1)

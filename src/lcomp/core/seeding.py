@@ -19,6 +19,15 @@ def derive_seed(master: int, *path: str | int) -> int:
     return int.from_bytes(digest[:8], "big") & _MASK
 
 
-def actor_seed(episode_seed: int, step: int) -> int:
-    """``actor_seed(t)`` from §11: the sample seed for the actor's turn at ``step``."""
-    return derive_seed(episode_seed, "actor", step)
+def actor_seed(episode_seed: int, step: int, run: int = 0) -> int:
+    """``actor_seed(t)`` from §11: the sample seed for the actor's turn at ``step``.
+
+    ``run`` separates repeat runs of the same task (same env seed, fresh actor
+    samples), e.g. the task filter's "2 of 3 runs". Run 0 keeps the original
+    derivation, so existing logs stay reproducible.
+    """
+    if run < 0:
+        raise ValueError("run must be non-negative")
+    if run == 0:
+        return derive_seed(episode_seed, "actor", step)
+    return derive_seed(episode_seed, "actor", "run", run, step)
