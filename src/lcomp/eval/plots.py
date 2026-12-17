@@ -20,7 +20,7 @@ COLORS = {
     "prompted": "#9467bd",
     "features": "#8c564b",
     "learned": "#2ca02c",
-    "oracle": "#17becf",
+    "oracle": "#bcbd22",
 }
 _FALLBACK = "#7f7f7f"
 
