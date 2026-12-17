@@ -3,22 +3,12 @@
 import json
 from pathlib import Path
 
-from lcomp.core.config import SweepConfig, config_hash, load_config
+from lcomp.core.config import config_hash, load_config
 from lcomp.core.logio import read_episode_logs
 from lcomp.runner.sweep import cells, read_timings, run_sweep
+from tests_support_sweep import TINY_SWEEP
 
-SWEEP = SweepConfig.model_validate(
-    {
-        "name": "tiny",
-        "base": {"master_seed": 0, "budget": 1, "max_steps": 60},
-        "budgets": [140, 180],
-        "compactors": [{"kind": "fifo"}, {"kind": "oracle"}],
-        "full_budget": 2000,
-        "n_candidates": 12,
-        "n_tasks": 5,
-        "repeats": 2,
-    }
-)
+SWEEP = TINY_SWEEP
 
 
 def _run(out: Path) -> tuple[dict[str, Path], list[str]]:
