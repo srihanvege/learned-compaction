@@ -204,6 +204,14 @@ class LabelingConfig(_Strict):
     gpu_hours_budget: float | None = Field(default=None, gt=0)  # what you can afford
 
 
+class EvalConfig(_Strict):
+    """Confidence intervals for reported metrics (ARCHITECTURE.md §10)."""
+
+    n_bootstrap: int = Field(default=2000, gt=0)
+    confidence: float = Field(default=0.95, gt=0.0, lt=1.0)
+    seed_tag: str = "bootstrap"  # RNG seed = derive_seed(master_seed, seed_tag, ...)
+
+
 DEFAULT_SYSTEM_PROMPT = (
     "You are an agent in a text world. Read the context, then reply with exactly one "
     "line of the form `Action: <command>`."
@@ -254,6 +262,7 @@ class SweepConfig(_Strict):
     repeats: int = Field(default=1, gt=0)
     filter: TaskFilterConfig = TaskFilterConfig()
     labeling: LabelingConfig = LabelingConfig()  # for the cost estimate (T2.4)
+    eval: EvalConfig = EvalConfig()
 
     @model_validator(mode="before")
     @classmethod
