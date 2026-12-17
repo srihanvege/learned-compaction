@@ -9,7 +9,7 @@
 name: m2-synthetic-qwen3
 budgets: [2048, 4096, 8192]
 full_budget: 16000
-n_candidates: 400
+n_candidates: 600  # mock dry run kept ~45% at this horizon; 600 leaves margin for 200
 n_tasks: 200
 repeats: 3
 filter:
@@ -32,7 +32,7 @@ base:
     n_constraints: 3
     constraint_delay: 40
     message_detail: 4
-    horizon: 180
+    horizon: 154  # canonical solution (146 steps) + 8 slack: guessing a forgotten room rarely fits
   actor:
     kind: vllm
     model: Qwen/Qwen3-8B

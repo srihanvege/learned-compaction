@@ -31,7 +31,7 @@ base:
     n_constraints: 3
     constraint_delay: 40
     message_detail: 4
-    horizon: 180
+    horizon: 154  # canonical solution (146 steps) + 8 slack: guessing a forgotten room rarely fits
   actor:
     kind: mock
   memory:

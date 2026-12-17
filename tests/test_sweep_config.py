@@ -83,3 +83,10 @@ def test_invalid_sweeps_rejected(bad: dict[str, object]) -> None:
 def test_sweep_files_validate(path: Path) -> None:
     sw = load_sweep(path)
     assert cells(sw)
+
+
+@pytest.mark.parametrize("path", sorted(SWEEP_DIR.glob("*.yaml")), ids=lambda p: p.name)
+def test_sweep_horizon_leaves_little_slack(path: Path) -> None:
+    """Slack lets the actor recover from a few bad turns, not search every room."""
+    env = load_sweep(path).base.env
+    assert 0 < env.horizon - env.solution_length <= 10
