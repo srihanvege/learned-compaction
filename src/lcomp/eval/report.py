@@ -11,10 +11,12 @@ import statistics
 from dataclasses import dataclass
 from pathlib import Path
 
-from lcomp.core.config import LabelingConfig, load_config
+from lcomp.core.config import EvalConfig, LabelingConfig, load_config
 from lcomp.core.logio import read_episode_logs
+from lcomp.core.seeding import derive_seed
+from lcomp.eval.bootstrap import Interval, bootstrap_mean, group_by_task
 from lcomp.eval.cost import estimate_labeling
-from lcomp.eval.metrics import RunMetrics, run_metrics
+from lcomp.eval.metrics import EpisodeMetrics, RunMetrics, aggregate, episode_metrics
 from lcomp.runner.sweep import read_timings
 
 
@@ -24,22 +26,47 @@ class CellResult:
     budget: int
     metrics: RunMetrics
     seconds_per_episode: float | None  # None when timings.jsonl is missing
+    episodes: tuple[EpisodeMetrics, ...] = ()
+    success_ci: Interval | None = None  # task-level bootstrap (eval.bootstrap)
+    total_tokens_ci: Interval | None = None
 
 
-def load_cell(cell_dir: Path) -> CellResult:
+def load_cell(cell_dir: Path, eval_cfg: EvalConfig | None = None) -> CellResult:
+    """``eval_cfg`` adds bootstrap CIs, seeded from the cell's master seed."""
     cfg = load_config(cell_dir / "config.yaml")
     logs = read_episode_logs(cell_dir / "logs" / "episodes.jsonl")
+    episodes = tuple(episode_metrics(log) for log in logs)
     seconds = None
     if (cell_dir / "logs" / "timings.jsonl").exists():
         timings = read_timings(cell_dir)
         seconds = statistics.fmean(t.seconds for t in timings) if timings else None
-    return CellResult(cfg.compactor.kind, cfg.budget, run_metrics(logs), seconds)
+    success_ci = tokens_ci = None
+    if eval_cfg is not None:
+        tasks = [(e.env_id, e.seed) for e in episodes]
+        kind, budget = cfg.compactor.kind, cfg.budget
+
+        def ci(values: list[float], what: str) -> Interval:
+            seed = derive_seed(cfg.master_seed, eval_cfg.seed_tag, kind, budget, what)
+            groups = group_by_task(values, tasks)
+            return bootstrap_mean(groups, eval_cfg.n_bootstrap, eval_cfg.confidence, seed)
+
+        success_ci = ci([float(e.success) for e in episodes], "success")
+        tokens_ci = ci([float(e.total_tokens) for e in episodes], "total_tokens")
+    return CellResult(
+        cfg.compactor.kind,
+        cfg.budget,
+        aggregate(episodes),
+        seconds,
+        episodes,
+        success_ci,
+        tokens_ci,
+    )
 
 
-def load_sweep_results(sweep_dir: Path) -> list[CellResult]:
+def load_sweep_results(sweep_dir: Path, eval_cfg: EvalConfig | None = None) -> list[CellResult]:
     """Every cell with logs, ordered by compactor name then budget."""
     cells = [
-        load_cell(d)
+        load_cell(d, eval_cfg)
         for d in sorted((sweep_dir / "cells").iterdir())
         if (d / "logs" / "episodes.jsonl").exists()
     ]
@@ -48,6 +75,10 @@ def load_sweep_results(sweep_dir: Path) -> list[CellResult]:
 
 def _pct(x: float | None) -> str:
     return "-" if x is None else f"{100 * x:.1f}%"
+
+
+def _ci_pct(iv: Interval | None) -> str:
+    return "" if iv is None else f" [{100 * iv.low:.1f}, {100 * iv.high:.1f}]"
 
 
 def _num(x: float | None, digits: int = 0) -> str:
@@ -80,7 +111,7 @@ def results_table(cells: list[CellResult]) -> str:
                 c.compactor,
                 str(c.budget),
                 str(m.n_episodes),
-                _pct(m.success_rate),
+                _pct(m.success_rate) + _ci_pct(c.success_ci),
                 _num(m.violation_rate, 2),
                 _num(m.mean_context_tokens),
                 _num(m.peak_context_tokens),

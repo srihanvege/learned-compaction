@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from lcomp.core.config import LabelingConfig
+from lcomp.core.config import EvalConfig, LabelingConfig
 from lcomp.core.logio import read_episode_logs
 from lcomp.eval.metrics import run_metrics
 from lcomp.eval.report import COLUMNS, cost_table, load_sweep_results, results_table
@@ -44,3 +44,14 @@ def test_cost_table_has_a_row_per_cell(sweep_dir: Path) -> None:
     rows = [line for line in text.splitlines() if line.startswith("| ")]
     assert len(rows) == 1 + len(cells(TINY_SWEEP))
     assert "K=4" in text and "Budget: 10 GPU-hours" in text
+
+
+def test_cis_bracket_the_mean_and_are_seeded(sweep_dir: Path) -> None:
+    eval_cfg = EvalConfig(n_bootstrap=300)
+    a = load_sweep_results(sweep_dir, eval_cfg)
+    assert a == load_sweep_results(sweep_dir, eval_cfg)
+    for r in a:
+        assert r.success_ci is not None and r.total_tokens_ci is not None
+        assert r.success_ci.low <= r.metrics.success_rate <= r.success_ci.high
+        assert r.total_tokens_ci.mean == pytest.approx(r.metrics.mean_total_tokens)
+    assert "[" in results_table(a)
