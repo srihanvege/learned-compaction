@@ -12,6 +12,9 @@ full_budget: 16000
 n_candidates: 600  # mock dry run kept ~45% at this horizon; 600 leaves margin for 200
 n_tasks: 200
 repeats: 3
+labeling:  # cost estimate only; see docs/m2_runbook.md
+  events_per_episode: 4  # every event is ~100/episode at 2k: ~1.3T tokens, out of reach
+  n_episodes: 2000
 filter:
   n_full_runs: 3
   min_full_successes: 2
