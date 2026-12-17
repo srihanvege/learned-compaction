@@ -187,6 +187,22 @@ class TaskFilterConfig(_Strict):
         return self
 
 
+class LabelingConfig(_Strict):
+    """Counterfactual labeling plan (ARCHITECTURE.md §8.2, §12 defaults).
+
+    At each labeled compaction event: ``k_continuations`` rollouts of the unmodified
+    decisions, plus ``k_continuations`` for each of ``n_alternatives`` flipped
+    actions on each of up to ``max_items_per_event`` sampled items.
+    ``n_episodes`` is the planned training-set size the estimate scales to.
+    """
+
+    k_continuations: int = Field(default=4, gt=0)
+    n_alternatives: int = Field(default=2, ge=1, le=3)
+    max_items_per_event: int = Field(default=5, gt=0)
+    events_per_episode: int | None = Field(default=None, gt=0)  # None: every event
+    n_episodes: int = Field(default=2000, gt=0)
+
+
 DEFAULT_SYSTEM_PROMPT = (
     "You are an agent in a text world. Read the context, then reply with exactly one "
     "line of the form `Action: <command>`."
@@ -236,6 +252,7 @@ class SweepConfig(_Strict):
     n_tasks: int = Field(gt=0)
     repeats: int = Field(default=1, gt=0)
     filter: TaskFilterConfig = TaskFilterConfig()
+    labeling: LabelingConfig = LabelingConfig()  # for the cost estimate (T2.4)
 
     @model_validator(mode="before")
     @classmethod
