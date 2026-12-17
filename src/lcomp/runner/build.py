@@ -111,7 +111,12 @@ def _compactor_engine(config: CompactorConfig) -> GenerationEngine:
     return VLLMEngine(served)
 
 
-def build_runtime(config: ExperimentConfig) -> Runtime:
+def build_runtime(config: ExperimentConfig, shared: Runtime | None = None) -> Runtime:
+    """``shared`` reuses another runtime's tokenizer, actor and summarizer, which must
+    come from the same tokenizer/actor/memory config (as in a sweep); only the
+    compactor's own model is built."""
+    if shared is not None:
+        return _with_compactor(config, shared.tokenizer, shared.actor, shared.summarizer)
     tokenizer = make_tokenizer(config.tokenizer)
     summarizer_cfg = config.memory.summarizer
     if config.actor.kind == "vllm":
@@ -124,6 +129,12 @@ def build_runtime(config: ExperimentConfig) -> Runtime:
     else:
         actor = build_actor(config.actor, tokenizer)
         summarizer = make_summarizer(summarizer_cfg, tokenizer)
+    return _with_compactor(config, tokenizer, actor, summarizer)
+
+
+def _with_compactor(
+    config: ExperimentConfig, tokenizer: Tokenizer, actor: Actor, summarizer: Summarizer
+) -> Runtime:
     if config.compactor.kind == "prompted":
         assert config.compactor.tokenizer is not None  # enforced by CompactorConfig
         return Runtime(
