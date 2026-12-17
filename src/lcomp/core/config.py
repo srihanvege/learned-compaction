@@ -51,6 +51,9 @@ class SyntheticEnvConfig(_Strict):
     constraint_delay: int = Field(default=5, ge=0)  # min messages between a rule and briefing end
     trap_constraints: bool = True
     horizon: int = Field(default=100, gt=0)
+    # Extra descriptive sentences after each briefing message's fact (0 = terse).
+    # Lengthens items so summarizing/archiving actually saves tokens.
+    message_detail: int = Field(default=0, ge=0, le=8)
     violation_penalty: float = Field(default=1.0, ge=0.0)
 
     @property

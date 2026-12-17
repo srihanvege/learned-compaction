@@ -318,7 +318,9 @@ oracle (e.g. AUROC of `value(i, DROP)` against `oracle.needed_later`).
 A procedurally generated text world with known ground truth. Generator parameters:
 - `horizon` (steps), `n_distractors` (padding observations), `n_fact_updates` (facts
   that change: "the key moved to the attic"), `n_constraints` (planted early, matter
-  late: "never enter the greenhouse"), `constraint_delay`.
+  late: "never enter the greenhouse"), `constraint_delay`, `message_detail`
+  (descriptive sentences after each briefing fact, so items are long enough that
+  summarizing or archiving saves tokens).
 - Every item carries `OracleInfo`: whether and when it is needed later, whether it
   is superseded, and whether it holds a constraint.
 - `outcome()` reports success **and** constraint violations separately.

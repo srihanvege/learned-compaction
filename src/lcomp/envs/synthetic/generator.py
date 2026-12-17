@@ -13,7 +13,7 @@ from enum import StrEnum
 
 from lcomp.core.config import SyntheticEnvConfig
 from lcomp.core.types import OracleInfo
-from lcomp.envs.synthetic.vocab import FLAVOR, OBJECTS, ROOMS
+from lcomp.envs.synthetic.vocab import DETAIL, FLAVOR, OBJECTS, ROOMS
 
 
 class FactKind(StrEnum):
@@ -150,6 +150,8 @@ def generate(config: SyntheticEnvConfig, seed: int) -> Scenario:
     final_fact = {obj: ch_last.fact_id for obj, ch_last in _last_placements(chains, targets)}
     go_step = {obj: length + 1 + 2 * i for i, obj in enumerate(targets)}
     first_action_step = length + 1
+    # A separate RNG for padding, so detail never perturbs the world itself.
+    detail_rng = random.Random(f"lcomp.synthetic.detail:{seed}")
     briefing: list[Fact] = []
     for d in ordered:
         if d.kind is FactKind.RULE:
@@ -171,6 +173,8 @@ def generate(config: SyntheticEnvConfig, seed: int) -> Scenario:
         else:
             oracle = OracleInfo(needed_later=False, fact_ids=(d.fact_id,))
         text = d.flavor if d.flavor is not None else _text(d.kind, d.obj, d.room, d.from_room)
+        if config.message_detail:
+            text = " ".join([text, *detail_rng.sample(DETAIL, config.message_detail)])
         briefing.append(Fact(d.fact_id, d.kind, text, oracle, d.obj, d.room, d.from_room))
 
     solution = ["wait"] * length
