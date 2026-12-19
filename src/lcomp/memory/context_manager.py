@@ -65,6 +65,14 @@ def short_handle(item_id: str) -> str:
     return item_id.split(":", 1)[-1]
 
 
+def source_id(item_id: str) -> str:
+    """The original item a derived item stands for: ``x~sum``, ``x~arc`` and their
+    nestings (``x~sum~arc``) all derive from ``x``."""
+    while item_id.endswith((SUMMARY_SUFFIX, STUB_SUFFIX)):
+        item_id = item_id.rsplit("~", 1)[0]
+    return item_id
+
+
 def validate_decisions(items: tuple[ContextItem, ...], decisions: tuple[Decision, ...]) -> None:
     """Exactly one decision per unpinned item, none for pinned or unknown items."""
     by_id = {item.item_id: item for item in items}

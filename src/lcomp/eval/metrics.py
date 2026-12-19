@@ -22,15 +22,13 @@ from dataclasses import dataclass
 
 from lcomp.core.tokens import RegexTokenizer
 from lcomp.core.types import EpisodeLog, OracleInfo
-from lcomp.memory.context_manager import STUB_SUFFIX, SUMMARY_SUFFIX, ContextManager
+from lcomp.memory.context_manager import ContextManager, source_id
 from lcomp.runner.episode import (
     add_actor_turn,
     add_initial_items,
     add_observation,
     add_recall_result,
 )
-
-_DERIVED_SUFFIXES = (SUMMARY_SUFFIX, STUB_SUFFIX)
 
 
 def item_oracles(log: EpisodeLog) -> dict[str, OracleInfo | None]:
@@ -48,13 +46,6 @@ def item_oracles(log: EpisodeLog) -> dict[str, OracleInfo | None]:
         else:
             add_observation(cm, s.observation, s.step)
     return {item.item_id: item.oracle for item in cm.items()}
-
-
-def _source_id(item_id: str) -> str:
-    """``x~sum`` and ``x~arc`` (and nestings) derive from ``x``."""
-    while item_id.endswith(_DERIVED_SUFFIXES):
-        item_id = item_id.rsplit("~", 1)[0]
-    return item_id
 
 
 @dataclass(frozen=True)
@@ -93,7 +84,7 @@ def episode_metrics(log: EpisodeLog) -> EpisodeMetrics:
     if recalled:
         oracles = item_oracles(log)
         for item_id in recalled:
-            oracle = oracles.get(_source_id(item_id))
+            oracle = oracles.get(source_id(item_id))
             needed += bool(oracle and oracle.needed_later)
     return EpisodeMetrics(
         episode_id=log.episode_id,
