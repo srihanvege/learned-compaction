@@ -25,6 +25,8 @@ from lcomp.core.types import (
     ActorOutput,
     CompactionEvent,
     ContextItem,
+    CostRecord,
+    Decision,
     EpisodeLog,
     ItemKind,
     Observation,
@@ -112,19 +114,85 @@ def run_episode(
     ledger = LedgerBuilder()
     archive = settings.make_archive()
     cm = ContextManager(episode_id, settings.budget, tokenizer)
-    tools = [RECALL_TOOL] if compactor.uses_archive else []
 
-    obs = first_obs = env.reset(seed)
+    first_obs = env.reset(seed)
     goal = env.goal()
-    add_initial_items(cm, settings.system_prompt, goal, obs)
+    add_initial_items(cm, settings.system_prompt, goal, first_obs)
 
     steps: list[StepRecord] = []
     events: list[CompactionEvent] = []
-    for t in range(settings.max_steps):
+    run_loop(
+        LoopState(env, cm, archive, goal, steps, events, ledger),
+        actor,
+        compactor,
+        summarizer,
+        tokenizer,
+        settings,
+        start=0,
+        sample_seed=lambda t: actor_seed(seed, t, run),
+        on_compaction=on_compaction,
+    )
+    return EpisodeLog(
+        schema_version=SCHEMA_VERSION,
+        episode_id=episode_id,
+        env_id=env.env_id,
+        seed=seed,
+        config_hash=settings.config_hash,
+        system_prompt=settings.system_prompt,
+        goal=goal,
+        initial_observation=first_obs,
+        steps=steps,
+        compaction_events=events,
+        outcome=env.outcome(),
+        ledger=ledger.freeze(),
+    )
+
+
+@dataclass
+class LoopState:
+    """Mutable state of an episode in progress. ``run_loop`` appends to it."""
+
+    env: Env
+    cm: ContextManager
+    archive: Archive
+    goal: str
+    steps: list[StepRecord]
+    events: list[CompactionEvent]
+    ledger: LedgerBuilder
+
+
+def run_loop(
+    state: LoopState,
+    actor: Actor,
+    compactor: Compactor,
+    summarizer: Summarizer,
+    tokenizer: Tokenizer,
+    settings: EpisodeSettings,
+    start: int,
+    sample_seed: Callable[[int], int],
+    on_compaction: CompactionObserver | None = None,
+    first_decisions: tuple[Decision, ...] | None = None,
+) -> None:
+    """The §6 loop from step ``start`` until done or ``settings.max_steps``.
+
+    ``first_decisions``, used by branching, replaces the compactor's decisions at a
+    compaction event at step ``start`` (the context must be over budget there). No
+    compactor call is made for that event, so it costs no compactor compute.
+    """
+    env, cm, archive, goal, ledger = state.env, state.cm, state.archive, state.goal, state.ledger
+    steps, events = state.steps, state.events
+    tools = [RECALL_TOOL] if compactor.uses_archive else []
+    if first_decisions is not None and not cm.over_budget():
+        raise ValueError(f"first_decisions given but the context fits at step {start}")
+    for t in range(start, settings.max_steps):
         if cm.over_budget():
             items_before = cm.items()
-            decisions = compactor.decide(items_before, goal, settings.budget)
-            compactor_cost = compactor.last_cost()
+            if t == start and first_decisions is not None:
+                decisions = list(first_decisions)
+                compactor_cost = CostRecord()
+            else:
+                decisions = compactor.decide(items_before, goal, settings.budget)
+                compactor_cost = compactor.last_cost()
             result = cm.apply(decisions, summarizer, archive, settings.stub_title_tokens)
             ledger.add("compactor", compactor_cost)
             ledger.add("summarizer", result.summarizer_cost)
@@ -152,8 +220,8 @@ def run_episode(
                 )
 
         context = cm.render()
-        sample_seed = actor_seed(seed, t, run)
-        out = actor.act(context, tools, sample_seed)
+        seed_t = sample_seed(t)
+        out = actor.act(context, tools, seed_t)
         ledger.record("actor", out.input_tokens, out.output_tokens)
         add_actor_turn(cm, out, t)
         context_tokens = tokenizer.count(context)
@@ -165,7 +233,7 @@ def run_episode(
             steps.append(
                 StepRecord(
                     step=t,
-                    sample_seed=sample_seed,
+                    sample_seed=seed_t,
                     context_tokens=context_tokens,
                     actor_output=out,
                     recalled_item_ids=tuple(h.item_id for h in hits),
@@ -178,7 +246,7 @@ def run_episode(
         steps.append(
             StepRecord(
                 step=t,
-                sample_seed=sample_seed,
+                sample_seed=seed_t,
                 context_tokens=context_tokens,
                 actor_output=out,
                 observation=obs,
@@ -187,18 +255,3 @@ def run_episode(
         )
         if done:
             break
-
-    return EpisodeLog(
-        schema_version=SCHEMA_VERSION,
-        episode_id=episode_id,
-        env_id=env.env_id,
-        seed=seed,
-        config_hash=settings.config_hash,
-        system_prompt=settings.system_prompt,
-        goal=goal,
-        initial_observation=first_obs,
-        steps=steps,
-        compaction_events=events,
-        outcome=env.outcome(),
-        ledger=ledger.freeze(),
-    )

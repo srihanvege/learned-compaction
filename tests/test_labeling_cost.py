@@ -8,7 +8,7 @@ from lcomp.core.config import DEFAULT_SYSTEM_PROMPT, LabelingConfig, SyntheticEn
 from lcomp.core.tokens import RegexTokenizer
 from lcomp.core.types import EpisodeLog
 from lcomp.envs.synthetic.env import SyntheticEnv
-from lcomp.eval.cost import _suffix_tokens, continuations_per_event, estimate_labeling
+from lcomp.eval.cost import continuations_per_event, estimate_labeling, suffix_tokens
 from lcomp.memory.summarizer import TruncateSummarizer
 from lcomp.runner.episode import EpisodeSettings, run_episode
 
@@ -44,12 +44,12 @@ def test_continuations_per_event(n: int, expected: int) -> None:
 
 def test_branch_from_step_zero_costs_the_whole_episode() -> None:
     log = _log(FifoCompactor(), 1)
-    assert _suffix_tokens(log, 0) == log.ledger.total_tokens
+    assert suffix_tokens(log, 0) == log.ledger.total_tokens
 
 
 def test_branch_cost_shrinks_with_later_forks() -> None:
     log = _log(FifoCompactor(), 2)
-    costs = [_suffix_tokens(log, e.step) for e in log.compaction_events]
+    costs = [suffix_tokens(log, e.step) for e in log.compaction_events]
     assert costs == sorted(costs, reverse=True) and costs[-1] > 0
 
 

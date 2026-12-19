@@ -31,3 +31,11 @@ def actor_seed(episode_seed: int, step: int, run: int = 0) -> int:
     if run == 0:
         return derive_seed(episode_seed, "actor", step)
     return derive_seed(episode_seed, "actor", "run", run, step)
+
+
+def branch_seed(episode_seed: int, event_index: int, continuation: int, step: int) -> int:
+    """Actor sample seed for continuation ``continuation`` forked at compaction event
+    ``event_index`` (``credit/branching.py``). Fresh relative to the logged episode,
+    and the same for every arm (unmodified and each flip) of one event, so arms
+    differ only by the flipped decision (common random numbers)."""
+    return derive_seed(episode_seed, "branch", event_index, continuation, step)

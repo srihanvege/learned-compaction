@@ -202,6 +202,8 @@ class LabelingConfig(_Strict):
     events_per_episode: int | None = Field(default=None, gt=0)  # None: every event
     n_episodes: int = Field(default=2000, gt=0)
     gpu_hours_budget: float | None = Field(default=None, gt=0)  # what you can afford
+    # Cost guard (T4.2): a branching job whose estimated tokens exceed this is refused.
+    max_job_tokens: int | None = Field(default=None, gt=0)
 
 
 class EvalConfig(_Strict):

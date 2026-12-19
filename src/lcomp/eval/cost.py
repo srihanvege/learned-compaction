@@ -23,7 +23,8 @@ from lcomp.core.config import LabelingConfig
 from lcomp.core.types import EpisodeLog
 
 
-def _suffix_tokens(log: EpisodeLog, step: int) -> int:
+def suffix_tokens(log: EpisodeLog, step: int) -> int:
+    """Estimated tokens of one continuation forked at ``step`` (module docstring)."""
     actor = sum(
         s.actor_output.input_tokens + s.actor_output.output_tokens
         for s in log.steps
@@ -82,7 +83,7 @@ def estimate_labeling(
         total = max(log.ledger.total_tokens, 1)
         for ev in events:
             c = continuations_per_event(len(ev.decisions), cfg)
-            branch = _suffix_tokens(log, ev.step)
+            branch = suffix_tokens(log, ev.step)
             n_events += 1
             n_conts += c
             tokens += c * branch
