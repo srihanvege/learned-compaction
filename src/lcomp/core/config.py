@@ -225,6 +225,25 @@ class LabelJobConfig(_Strict):
     lambda_compactor: float = Field(default=0.0, ge=0.0)
 
 
+class TrainFeaturesConfig(_Strict):
+    """Fit the hand-feature compactor on counterfactual labels (ROADMAP T5.1).
+
+    ``label_dirs`` are ``<run_dir>/labels/<job>`` directories written by
+    ``scripts/label.py``; each run's ``config.yaml`` supplies the tokenizer,
+    summarizer and settings used to replay its contexts.
+    """
+
+    name: str
+    label_dirs: list[str] = Field(min_length=1)
+    out_path: str  # model JSON
+    lambda_tokens: float = Field(default=0.1, ge=0.0)
+    lambda_compactor: float = Field(default=0.0, ge=0.0)
+    margin: float = Field(default=0.05, ge=0.0)  # needed = value(i, DROP) < -margin
+    l2: float = Field(default=1e-3, ge=0.0)
+    epochs: int = Field(default=2000, gt=0)
+    lr: float = Field(default=0.5, gt=0.0)
+
+
 class EvalConfig(_Strict):
     """Confidence intervals for reported metrics (ARCHITECTURE.md §10)."""
 
@@ -337,3 +356,7 @@ def load_sweep(path: Path) -> SweepConfig:
 
 def load_label_job(path: Path) -> LabelJobConfig:
     return LabelJobConfig.model_validate(_load_mapping(path))
+
+
+def load_train_features(path: Path) -> TrainFeaturesConfig:
+    return TrainFeaturesConfig.model_validate(_load_mapping(path))
