@@ -100,3 +100,45 @@ AUROC), plus a config-driven script. All of it runs on CPU with the mock.
 - With the mock actor, dropping some oracle-needed items, mostly rules, doesn't change
   success. Rules affect violations, not success, so counterfactual values based on
   success alone will rate rules near zero. T4.3's return should include violations.
+
+## 2026-12-20 (interactive session with the user, after the automatic run stopped on a full disk)
+
+**Commits:**
+- T4.3 counterfactual labels, oracle AUROC, labeling job and script (finished from
+  the test file that the automatic run left behind);
+- a time-aware oracle truth;
+- T5.1 feature compactor, training job, `features` compactor kind, a held-out
+  sweep, and the goal-overlap fix.
+
+**Results** (`docs/t4_3_credit_results.md`, `docs/t5_1_features_results.md`):
+- Counterfactual DROP values reach AUROC 0.72–0.86 against the oracle when logged
+  under recursive_summary. Under FIFO they sit at chance: the tasks already fail,
+  and FIFO evicts the item anyway. Hindsight is 0.5 everywhere (no recalls).
+- The feature compactor gets 62.5% held-out success at 2k, versus 81% for
+  recursive_summary. It is weak on constraints.
+
+**For the next automatic session:** the T5.1 next steps in
+`docs/t5_1_features_results.md` are all CPU work. T5.2 (the LM-encoder policy)
+needs PyTorch and an embedding model, which is a new dependency: ask first, don't
+add it.
+
+**Open questions for the user:**
+1. **Logging policy for training labels:** recursive_summary plus ε=0.1 random flips?
+   (FIFO labels are useless.)
+2. **Log size: schema change proposal.** Each compaction event stores a decision for
+   every item, nearly all KEEP. That's about 1.8 MB per mock episode, roughly 19 GB
+   for the GPU sweep. Proposal for schema v3: store only non-KEEP decisions (KEEP is
+   implied for `items_before` minus the listed ones). Or, with no schema change,
+   gzip the JSONL in `logio`. Which do you want?
+3. **Adding PyTorch** (plus a small HF encoder) for T5.2?
+4. Still open from earlier: the failure half of hindsight labels (options a, b, c in
+   2026-12-18), and the units for λ₂ (the code uses compactor tokens / B).
+
+**Concerns:**
+- **Disk: 2.3 GB free.** `runs/` is 636 MB, and today's work added ~330 MB of it.
+  Something else on the Mac is taking the rest; the automatic run on 12-20 died at 0
+  bytes free.
+- `config_hash` changes whenever any config field is added, even with a default, and
+  replay then refuses old runs. `tests/test_build.py::test_config_hash_golden` now
+  pins the hash. If it ever has to change, regenerate `runs/`.
+
