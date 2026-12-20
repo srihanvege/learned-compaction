@@ -1,0 +1,13 @@
+# T5.1 training labels: 100 unfiltered recursive_summary episodes at 2k.
+# Needs: scripts/run_episodes.py configs/synthetic_m2_recursive_summary_2k.yaml --episodes 100
+#        --runs-dir runs (writes runs/<date>-synthetic-m2-recursive-summary-2k; set run_dir)
+# Run: uv run python scripts/label.py configs/labeling/mock_recursive_summary_2k_train.yaml
+name: mock-rs-2k-train
+run_dir: runs/2026-12-20-synthetic-m2-recursive-summary-2k
+master_seed: 0
+labeling:
+  k_continuations: 4
+  n_alternatives: 2
+  max_items_per_event: 5
+  events_per_episode: 4
+lambda_tokens: [0.0, 0.1]

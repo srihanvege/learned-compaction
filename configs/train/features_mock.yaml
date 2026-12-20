@@ -1,10 +1,12 @@
 # T5.1 on the CPU dry run: fit the feature compactor on counterfactual labels from
 # the recursive_summary logs (FIFO labels are flat zeros: docs/t4_3_credit_results.md).
-# Needs: scripts/label.py configs/labeling/mock_recursive_summary_2k.yaml
+# Needs: scripts/label.py configs/labeling/mock_recursive_summary_2k.yaml and
+#        configs/labeling/mock_recursive_summary_2k_train.yaml
 # Run: uv run python scripts/train_features.py configs/train/features_mock.yaml
 name: features-mock
 label_dirs:
   - runs/m2-mock-dryrun/cells/recursive_summary-b2048/labels/mock-recursive-summary-2k
+  - runs/2026-12-20-synthetic-m2-recursive-summary-2k/labels/mock-rs-2k-train
 out_path: runs/models/features-mock.json
 lambda_tokens: 0.1
 margin: 0.05

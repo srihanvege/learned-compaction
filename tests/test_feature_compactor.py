@@ -43,7 +43,7 @@ def test_feature_rows_and_values() -> None:
     assert f["kind_observation"] == 1.0 and f["bias"] == 1.0
     assert f["age"] == pytest.approx(0.02) and f["position"] == 0.0
     assert f["times_referenced"] == pytest.approx(math.log1p(1) / 3)  # "attic" later
-    assert f["goal_overlap"] > 0 and f["pressure"] == pytest.approx(23 / 20)
+    assert f["goal_overlap"] == pytest.approx(math.log1p(1)) and f["pressure"] == pytest.approx(23 / 20)
     g = dict(zip(FEATURE_NAMES, rows[1], strict=True))
     assert g["goal_overlap"] == 0.0 and g["times_referenced"] == 0.0
 

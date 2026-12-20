@@ -1,0 +1,28 @@
+# Training data for T5.1: recursive_summary at 2k on the M2 env (master_seed 0; the
+# held-out check uses master_seed 1). Its labels carry signal; FIFO's do not
+# (docs/t4_3_credit_results.md).
+# Run: uv run python scripts/run_episodes.py configs/synthetic_m2_recursive_summary_2k.yaml --episodes 100
+name: synthetic-m2-recursive-summary-2k
+master_seed: 0
+budget: 2048
+max_steps: 180
+tokenizer:
+  kind: regex
+env:
+  n_rooms: 12
+  n_targets: 4
+  n_decoys: 6
+  n_distractors: 120
+  n_fact_updates: 6
+  n_constraints: 3
+  constraint_delay: 40
+  message_detail: 4
+  horizon: 154
+actor:
+  kind: mock
+memory:
+  summarizer:
+    kind: truncate
+    max_tokens: 16
+compactor:
+  kind: recursive_summary

@@ -11,7 +11,8 @@ Features (all from the item text and position; never ``item.oracle``):
 - size: ``log1p(n_tokens)``;
 - position among unpinned items (0 = oldest, 1 = newest);
 - times referenced: later items sharing a content word with it;
-- goal overlap: fraction of the goal's content words the item mentions;
+- goal overlap: ``log1p`` of how many of the goal's content words the item
+  mentions (a count, not a fraction: the goal's help text dilutes a fraction);
 - budget pressure: context tokens / budget;
 - a bias term.
 
@@ -121,7 +122,7 @@ def item_features(items: Sequence[ContextItem], goal: str, budget: int) -> list[
     rows = []
     for idx, item in enumerate(unpinned):
         later_refs = sum(1 for w in words[idx + 1 :] if w & words[idx])
-        overlap = len(words[idx] & goal_words) / len(goal_words) if goal_words else 0.0
+        overlap = math.log1p(len(words[idx] & goal_words))
         rows.append(
             [
                 *(1.0 if item.kind is k else 0.0 for k in _KINDS),
