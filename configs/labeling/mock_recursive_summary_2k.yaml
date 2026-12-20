@@ -1,0 +1,14 @@
+# Counterfactual labels for recursive_summary at 2k from the CPU mock dry run
+# (scripts/run_sweep.py configs/sweeps/m2_synthetic_mock.yaml --out runs/m2-mock-dryrun),
+# with their AUROC against oracle.needed_later. Section 12 defaults, 4 events/episode.
+# Run: uv run python scripts/label.py configs/labeling/mock_recursive_summary_2k.yaml
+name: mock-recursive-summary-2k
+run_dir: runs/m2-mock-dryrun/cells/recursive_summary-b2048
+master_seed: 0
+max_episodes: 20
+labeling:
+  k_continuations: 4
+  n_alternatives: 2
+  max_items_per_event: 5
+  events_per_episode: 4
+lambda_tokens: [0.0, 0.1, 0.5]
