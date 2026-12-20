@@ -8,6 +8,10 @@ Reported before any label is used for training:
   hindsight decisions and over just the (event, item) pairs that also have a
   counterfactual DROP label, so the two numbers compare like with like.
 
+A second, time-aware truth counts an item as needed only if its
+``needed_at_step`` is at or after the labeled event (or unknown): an item
+already used before the fork cannot be needed by the continuation.
+
 Items without an oracle label (actor turns, tool results) are left out. Summaries
 and stubs take the label of their source item. This module reads oracle fields by
 design; it is evaluation, not a compactor.
@@ -59,6 +63,7 @@ Key = tuple[str, int, str]  # (episode_id, event_index, item_id)
 @dataclass(frozen=True)
 class AgreementReport:
     counterfactual_auroc: float
+    counterfactual_auroc_timed: float  # truth: still needed at or after the event step
     hindsight_auroc: float
     hindsight_auroc_same_items: float
     n_counterfactual: int  # DROP labels with an oracle truth
@@ -70,9 +75,10 @@ class AgreementReport:
         return asdict(self)
 
 
-def _truth(log: EpisodeLog) -> dict[str, bool]:
+def _truth(log: EpisodeLog) -> dict[str, tuple[bool, int | None]]:
+    """(needed_later, needed_at_step) per item that has an oracle label."""
     return {
-        item_id: oracle.needed_later
+        item_id: (oracle.needed_later, oracle.needed_at_step)
         for item_id, oracle in item_oracles(log).items()
         if oracle is not None
     }
@@ -83,12 +89,18 @@ def oracle_agreement(
     labels: Sequence[CounterfactualLabel],
     weights: ReturnWeights,
 ) -> AgreementReport:
-    truth: dict[str, dict[str, bool]] = {log.episode_id: _truth(log) for log in logs}
+    truth = {log.episode_id: _truth(log) for log in logs}
 
     def needed(episode_id: str, item_id: str) -> bool | None:
-        return truth[episode_id].get(source_id(item_id))
+        t = truth[episode_id].get(source_id(item_id))
+        return None if t is None else t[0]
 
-    cf_scores, cf_truth, stderrs = [], [], []
+    def needed_from(episode_id: str, item_id: str, step: int) -> bool:
+        """Still needed at or after ``step`` (labeled items only)."""
+        flag, at = truth[episode_id][source_id(item_id)]
+        return flag and (at is None or at >= step)
+
+    cf_scores, cf_truth, cf_timed, stderrs = [], [], [], []
     cf_keys: set[Key] = set()
     for lab in labels:
         if lab.action is not Action.DROP:
@@ -98,6 +110,7 @@ def oracle_agreement(
             continue
         cf_scores.append(-lab.value(weights))
         cf_truth.append(y)
+        cf_timed.append(needed_from(lab.episode_id, lab.item_id, lab.step))
         stderrs.append(lab.value_stderr(weights))
         cf_keys.add((lab.episode_id, lab.event_index, lab.item_id))
 
@@ -119,6 +132,7 @@ def oracle_agreement(
     finite = [s for s in stderrs if not math.isnan(s)]
     return AgreementReport(
         counterfactual_auroc=auroc(cf_scores, cf_truth),
+        counterfactual_auroc_timed=auroc(cf_scores, cf_timed),
         hindsight_auroc=au(hs_all),
         hindsight_auroc_same_items=au(hs_same),
         n_counterfactual=len(cf_scores),

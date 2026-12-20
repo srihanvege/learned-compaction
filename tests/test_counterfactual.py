@@ -234,3 +234,39 @@ def test_counterfactual_labels_never_read_oracle_fields() -> None:
     strings = {n.value for n in ast.walk(tree) if isinstance(n, ast.Constant)}
     assert "oracle" not in names | strings
     assert not {"item_oracles", "OracleInfo"} & names
+
+
+def test_timed_truth_excludes_items_used_before_the_fork() -> None:
+    """Score items exactly by timed truth: timed AUROC is 1, the static one is not,
+    because a stale item (needed, but before the fork) looks unneeded."""
+    from lcomp.eval.metrics import item_oracles
+
+    log = _log(FifoCompactor(), 0)
+    oracles = item_oracles(log)
+
+    def rows(ev):  # type: ignore[no-untyped-def]
+        out = []
+        for d in ev.decisions:
+            o = oracles.get(d.item_id)
+            if d.action is Action.DROP or o is None:
+                continue
+            timed = o.needed_later and (o.needed_at_step is None or o.needed_at_step >= ev.step)
+            out.append((d, o.needed_later, timed))
+        return out
+
+    k = next(
+        k
+        for k, ev in enumerate(log.compaction_events)
+        if len({t for _, _, t in rows(ev)}) == 2 and any(n and not t for _, n, t in rows(ev))
+    )
+    ev = log.compaction_events[k]
+    labs = [
+        CounterfactualLabel(
+            log.episode_id, k, ev.step, d.item_id, d.action, Action.DROP,
+            modified=(_res(0.0 if timed else 1.0),), unmodified=(_res(1.0),),
+        )
+        for d, _, timed in rows(ev)
+    ]  # fmt: skip
+    rep = oracle_agreement([log], labs, ReturnWeights(budget=140))
+    assert rep.counterfactual_auroc_timed == 1.0
+    assert rep.counterfactual_auroc < 1.0
