@@ -148,11 +148,12 @@ class CompactorConfig(_Strict):
     ``max_tokens`` cap as the size of a summary.
     """
 
-    kind: Literal["full", "fifo", "oracle", "recursive_summary", "memgpt_paging", "prompted"] = (
-        "full"
-    )
+    kind: Literal[
+        "full", "fifo", "oracle", "recursive_summary", "memgpt_paging", "prompted", "features"
+    ] = "full"
     target_fraction: float = Field(default=1.0, gt=0.0, le=1.0)
-    # prompted only: a small LM served by vLLM, decoding greedily
+    # prompted: a small LM served by vLLM, decoding greedily (HF name or path).
+    # features: path to the fitted LogisticModel JSON (scripts/train_features.py).
     model: str | None = None
     tokenizer: TokenizerConfig | None = None  # the compactor model's own tokenizer
     max_tokens: int = Field(default=256, gt=0)  # output cap per decision call
@@ -170,6 +171,8 @@ class CompactorConfig(_Strict):
             raise ValueError(
                 "compactor.kind=prompted needs model and tokenizer: {kind: hf, name: <model>}"
             )
+        if self.kind == "features" and not self.model:
+            raise ValueError("compactor.kind=features needs model: <path to model JSON>")
         return self
 
 

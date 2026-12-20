@@ -1,0 +1,41 @@
+# T5.1 held-out check on CPU: the feature compactor (trained on master_seed 0 tasks by
+# configs/train/features_mock.yaml) vs baselines on fresh filtered tasks at 2k.
+# Run: uv run python scripts/run_sweep.py configs/sweeps/t5_1_heldout_mock.yaml --out runs/t5-1-heldout-mock
+name: t5-1-heldout-mock
+budgets: [2048]
+full_budget: 16000
+n_candidates: 40
+n_tasks: 20
+repeats: 1
+filter:
+  n_full_runs: 3
+  min_full_successes: 2
+  max_fifo_success_rate: 0.0
+base:
+  master_seed: 1  # held out: the features model was trained on master_seed 0 tasks
+  budget: 16000  # overridden per cell
+  max_steps: 180
+  tokenizer:
+    kind: regex
+  env:
+    n_rooms: 12
+    n_targets: 4
+    n_decoys: 6
+    n_distractors: 120
+    n_fact_updates: 6
+    n_constraints: 3
+    constraint_delay: 40
+    message_detail: 4
+    horizon: 154  # canonical solution (146 steps) + 8 slack: guessing a forgotten room rarely fits
+  actor:
+    kind: mock
+  memory:
+    summarizer:
+      kind: truncate
+      max_tokens: 16
+compactors:
+  - kind: fifo
+  - kind: recursive_summary
+  - kind: features
+    model: runs/models/features-mock.json
+  - kind: oracle

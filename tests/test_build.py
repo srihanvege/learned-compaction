@@ -71,3 +71,21 @@ def test_repeat_runs_share_the_task_but_not_actor_samples() -> None:
     assert [s.sample_seed for s in r0.steps] != [s.sample_seed for s in r1.steps]
     again = run_configured_episode(cfg, 3, run=1)
     assert episode_log_to_json(again) == episode_log_to_json(r1)
+
+
+def test_build_features_compactor(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from lcomp.compactors.features import FEATURE_NAMES, FeatureCompactor, LogisticModel
+
+    path = tmp_path / "m.json"
+    LogisticModel(tuple([0.0] * len(FEATURE_NAMES))).save(path)
+    comp = build_compactor(CompactorConfig(kind="features", model=str(path)), 16)
+    assert isinstance(comp, FeatureCompactor) and comp.name == "features"
+    with pytest.raises(ValueError):
+        CompactorConfig(kind="features")
+
+
+def test_config_hash_golden() -> None:
+    """Replay checks logs against config_hash, so a change to the hash (e.g. adding a
+    config field, even with a default) makes every existing run in runs/ unreplayable.
+    If this fails on purpose, note it in NOTES-daily.md: old runs must be regenerated."""
+    assert config_hash(_cfg()) == "db15532a4c08338d"

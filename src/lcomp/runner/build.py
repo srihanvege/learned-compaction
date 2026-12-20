@@ -14,10 +14,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import partial
+from pathlib import Path
 
 from lcomp.actor.base import Actor
 from lcomp.actor.mock import MockActor
 from lcomp.compactors.base import Compactor
+from lcomp.compactors.features import FeatureCompactor, LogisticModel
 from lcomp.compactors.heuristics import (
     FifoCompactor,
     FullCompactor,
@@ -59,6 +61,10 @@ def build_compactor(
             if engine is None or tokenizer is None:
                 raise ValueError("prompted compactor needs its engine and tokenizer")
             return PromptedCompactor(engine, tokenizer, config.item_max_tokens)
+        case "features":
+            assert config.model is not None  # enforced by CompactorConfig
+            model = LogisticModel.load(Path(config.model))
+            return FeatureCompactor(model, config.target_fraction)
     raise ValueError(config.kind)
 
 
