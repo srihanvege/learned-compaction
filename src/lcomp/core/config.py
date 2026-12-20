@@ -206,6 +206,25 @@ class LabelingConfig(_Strict):
     max_job_tokens: int | None = Field(default=None, gt=0)
 
 
+class LabelJobConfig(_Strict):
+    """A counterfactual labeling job over one logged run (ROADMAP T4.3).
+
+    ``run_dir`` holds the logging policy's ``config.yaml`` and
+    ``logs/episodes.jsonl`` (a ``run_episodes.py`` run or a sweep cell). Branches
+    rebuild the actor, compactor and memory from that config, so continuations
+    follow the same policy as the log. ``lambda_tokens`` lists the token-penalty
+    weights the oracle agreement is reported at (§8.3: sweep, never one value).
+    """
+
+    name: str
+    run_dir: str
+    master_seed: int  # seeds event/item sampling
+    max_episodes: int | None = Field(default=None, gt=0)  # first N logs; None: all
+    labeling: LabelingConfig = LabelingConfig()
+    lambda_tokens: list[float] = Field(default_factory=lambda: [0.0], min_length=1)
+    lambda_compactor: float = Field(default=0.0, ge=0.0)
+
+
 class EvalConfig(_Strict):
     """Confidence intervals for reported metrics (ARCHITECTURE.md §10)."""
 
@@ -314,3 +333,7 @@ def load_config(path: Path) -> ExperimentConfig:
 
 def load_sweep(path: Path) -> SweepConfig:
     return SweepConfig.model_validate(_load_mapping(path))
+
+
+def load_label_job(path: Path) -> LabelJobConfig:
+    return LabelJobConfig.model_validate(_load_mapping(path))

@@ -30,6 +30,7 @@ from lcomp.core.config import ActorConfig, CompactorConfig, ExperimentConfig, co
 from lcomp.core.seeding import derive_seed
 from lcomp.core.tokens import Tokenizer, make_tokenizer
 from lcomp.core.types import EpisodeLog
+from lcomp.credit.branching import BranchComponents
 from lcomp.envs.synthetic.env import SyntheticEnv
 from lcomp.memory.archive import make_archive
 from lcomp.memory.summarizer import Summarizer, make_summarizer
@@ -145,6 +146,24 @@ def _with_compactor(
             compactor_tokenizer=make_tokenizer(config.compactor.tokenizer),
         )
     return Runtime(tokenizer, actor, summarizer)
+
+
+def branch_components(config: ExperimentConfig, runtime: Runtime | None = None) -> BranchComponents:
+    """What ``credit.branching`` needs to continue episodes logged under ``config``."""
+    rt = runtime or build_runtime(config)
+    return BranchComponents(
+        make_env=lambda: SyntheticEnv(config.env),
+        actor=rt.actor,
+        compactor=build_compactor(
+            config.compactor,
+            config.memory.summarizer.max_tokens,
+            rt.compactor_engine,
+            rt.compactor_tokenizer,
+        ),
+        summarizer=rt.summarizer,
+        tokenizer=rt.tokenizer,
+        settings=episode_settings(config),
+    )
 
 
 def episode_id(config: ExperimentConfig, index: int, run: int = 0) -> str:
