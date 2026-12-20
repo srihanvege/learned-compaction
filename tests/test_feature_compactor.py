@@ -1,0 +1,90 @@
+"""T5.1: hand features, logistic model, and the feature compactor."""
+
+import math
+import random
+from pathlib import Path
+
+import pytest
+
+from lcomp.compactors.base import Compactor
+from lcomp.compactors.features import (
+    FEATURE_NAMES,
+    FeatureCompactor,
+    LogisticModel,
+    content_words,
+    fit_logistic,
+    item_features,
+)
+from lcomp.core.types import Action, ContextItem, ItemKind
+
+
+def _item(i: int, text: str, n: int = 10, kind: ItemKind = ItemKind.OBSERVATION,
+          pinned: bool = False) -> ContextItem:  # fmt: skip
+    return ContextItem(f"e:{i}:0", kind, text, i, n, pinned=pinned)
+
+
+ITEMS = [
+    _item(0, "system", 5, ItemKind.SYSTEM, pinned=True),
+    _item(1, "The lantern is in the attic.", 8),
+    _item(2, "A bird sings outside.", 6),
+    _item(3, "Action: go attic", 4, ItemKind.ACTOR_TURN),
+]
+GOAL = "Collect these objects: lantern. Then reply done."
+
+
+def test_content_words() -> None:
+    assert content_words("The lantern is in the ATTIC, the attic!") == ["lantern", "attic"]
+
+
+def test_feature_rows_and_values() -> None:
+    rows = item_features(ITEMS, GOAL, budget=20)
+    assert len(rows) == 3 and all(len(r) == len(FEATURE_NAMES) for r in rows)
+    f = dict(zip(FEATURE_NAMES, rows[0], strict=True))
+    assert f["kind_observation"] == 1.0 and f["bias"] == 1.0
+    assert f["age"] == pytest.approx(0.02) and f["position"] == 0.0
+    assert f["times_referenced"] == pytest.approx(math.log1p(1) / 3)  # "attic" later
+    assert f["goal_overlap"] > 0 and f["pressure"] == pytest.approx(23 / 20)
+    g = dict(zip(FEATURE_NAMES, rows[1], strict=True))
+    assert g["goal_overlap"] == 0.0 and g["times_referenced"] == 0.0
+
+
+def test_fit_separates_a_learnable_rule() -> None:
+    rng = random.Random(0)
+    xs, ys = [], []
+    for _ in range(300):
+        x = [rng.random() for _ in range(3)] + [1.0]
+        xs.append(x)
+        ys.append(x[0] + 0.2 * rng.random() > 0.7)  # rare-ish positives
+    m = fit_logistic(xs, ys, epochs=500)
+    assert m.weights[0] > 1.0
+    acc = sum((m.prob(x) > 0.5) == y for x, y in zip(xs, ys, strict=True)) / len(ys)
+    assert acc > 0.85
+    assert fit_logistic(xs, ys, epochs=500) == m  # deterministic
+
+
+def test_model_roundtrip(tmp_path: Path) -> None:
+    m = LogisticModel(tuple(float(i) for i in range(len(FEATURE_NAMES))))
+    m.save(tmp_path / "m.json")
+    assert LogisticModel.load(tmp_path / "m.json") == m
+    (tmp_path / "bad.json").write_text('{"feature_names": ["x"], "weights": [1]}')
+    with pytest.raises(ValueError):
+        LogisticModel.load(tmp_path / "bad.json")
+
+
+def test_compactor_drops_least_likely_needed_until_fit() -> None:
+    w = [0.0] * len(FEATURE_NAMES)
+    w[FEATURE_NAMES.index("goal_overlap")] = 10.0  # goal-related items are needed
+    comp = FeatureCompactor(LogisticModel(tuple(w)))
+    assert isinstance(comp, Compactor)
+    decisions = comp.decide(ITEMS, GOAL, budget=17)  # 23 tokens: must free 6
+    acts = {d.item_id: d.action for d in decisions}
+    assert "e:0:0" not in acts  # pinned
+    assert acts["e:1:0"] is Action.KEEP  # mentions the goal object
+    assert acts["e:2:0"] is Action.DROP  # oldest of the unneeded items, 6 tokens
+    assert acts["e:3:0"] is Action.KEEP
+    assert comp.last_cost().total_tokens == 0
+
+
+def test_compactor_keeps_everything_when_it_fits() -> None:
+    comp = FeatureCompactor(LogisticModel(tuple([0.0] * len(FEATURE_NAMES))))
+    assert all(d.action is Action.KEEP for d in comp.decide(ITEMS, GOAL, budget=100))

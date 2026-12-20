@@ -12,6 +12,7 @@ import pytest
 
 import lcomp.compactors
 from lcomp.compactors.base import Compactor
+from lcomp.compactors.features import FEATURE_NAMES, FeatureCompactor, LogisticModel
 from lcomp.compactors.heuristics import (
     FifoCompactor,
     FullCompactor,
@@ -36,6 +37,7 @@ NON_ORACLE = [
     partial(RecursiveSummaryCompactor, summary_max_tokens=1),
     MemGPTPagingCompactor,
     partial(PromptedCompactor, _EchoEngine(), RegexTokenizer(), 8),
+    partial(FeatureCompactor, LogisticModel(tuple([0.1] * len(FEATURE_NAMES)))),
 ]
 
 
