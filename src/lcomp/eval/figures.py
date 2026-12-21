@@ -17,8 +17,12 @@ from lcomp.eval.pareto import to_points
 from lcomp.eval.report import cost_table, load_sweep_results, results_table
 
 
+def is_sweep_run(path: Path) -> bool:
+    return (path / "sweep.yaml").is_file() and (path / "cells").is_dir()
+
+
 def sweep_dirs(runs_dir: Path) -> list[Path]:
-    return sorted(p.parent for p in runs_dir.glob("*/sweep.yaml") if (p.parent / "cells").is_dir())
+    return sorted(p.parent for p in runs_dir.glob("*/sweep.yaml") if is_sweep_run(p.parent))
 
 
 def regenerate_run(run_dir: Path) -> list[Path]:
@@ -39,3 +43,11 @@ def regenerate_run(run_dir: Path) -> list[Path]:
 
 def regenerate_all(runs_dir: Path) -> dict[Path, list[Path]]:
     return {d: regenerate_run(d) for d in sweep_dirs(runs_dir)}
+
+
+def regenerate_runs(run_dirs: list[Path]) -> dict[Path, list[Path]]:
+    """Only the named runs, e.g. to skip a large dry run. Each must be a sweep run."""
+    for d in run_dirs:
+        if not is_sweep_run(d):
+            raise ValueError(f"{d} is not a sweep run (needs sweep.yaml and cells/)")
+    return {d: regenerate_run(d) for d in run_dirs}

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from lcomp.eval.figures import regenerate_all, sweep_dirs
+from lcomp.eval.figures import regenerate_all, regenerate_runs, sweep_dirs
 from lcomp.runner.sweep import run_sweep
 from tests_support_sweep import TINY_SWEEP
 
@@ -33,3 +33,11 @@ def test_regenerates_everything_deterministically(runs_dir: Path) -> None:
     snapshot = {f: f.read_bytes() for f in files if f.name != "cost.md"}
     regenerate_all(runs_dir)
     assert snapshot == {f: f.read_bytes() for f in snapshot}
+
+
+def test_regenerates_only_the_named_runs(runs_dir: Path) -> None:
+    run = runs_dir / "2026-01-01-tiny"
+    done = regenerate_runs([run])
+    assert list(done) == [run] and (run / "results.md").exists()
+    with pytest.raises(ValueError, match="not a sweep run"):
+        regenerate_runs([runs_dir / "not-a-sweep"])
