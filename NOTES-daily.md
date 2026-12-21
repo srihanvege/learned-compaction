@@ -142,3 +142,50 @@ add it.
   replay then refuses old runs. `tests/test_build.py::test_config_hash_golden` now
   pins the hash. If it ever has to change, regenerate `runs/`.
 
+
+## 2026-12-21
+
+`git pull --ff-only`: already up to date at 5dd2e42, and the tree was clean.
+Task: T5.1 next step 1 (a lexical rule feature) from `docs/t5_1_features_results.md`.
+
+**Commits:**
+- `T5.1: rule-like hand feature for instructions`: adds the `rule_like` feature and
+  its tests. It also fixes a pre-existing ruff E501 in `tests/test_feature_compactor.py`.
+- `T5.1: rule-like feature results; success hid violations`: an update section in
+  `docs/t5_1_features_results.md`.
+- This notes entry.
+
+**Result (mock actor, held-out, 2k, 16 tasks):** features v3 has 0 violations/ep and
+mean reward +0.25, against −0.38 for recursive_summary (paired difference +0.63, CI
+[+0.19, +1.06]). Its success rate is 25%, against 62.5% for v2 and 81% for
+recursive_summary. **v2's 62.5% was all trap-room violations:** clean success
+(solved with zero violations) was 0%. recursive_summary's clean success is 19%.
+
+**Open questions for you:**
+1. **What does the week-8 go/no-go measure?** ROADMAP says "beat
+   recursive_summary", and §10 makes success rate the headline. Success counts
+   episodes solved while violating rules, so a policy that forgets rules scores
+   *higher*. On success, features loses (25% vs 81%). On env reward or clean
+   success, it wins or ties. I'd use reward, or clean success, as the go/no-go
+   metric, and add a `reward` and a `clean success` column to `results.md` (eval
+   only, no schema change). I have done neither, because it changes a documented
+   metric.
+2. Still open from earlier: logging policy for training labels (ε-flips?), log size
+   (schema v3 sparse decisions vs gzip), adding PyTorch for T5.2, the failure half of
+   hindsight labels, and λ₂ units.
+
+**What's next (CPU):** T5.1 steps 2 and 3 in the results doc: a continuous-value or
+time-aware target, and stratified item sampling for labels. Step 3 needs relabeling,
+which uses a lot of disk. Both are worth doing only once question 1 is settled,
+because the metric decides what "better" means. T5.2 is blocked on PyTorch.
+
+**Concerns:**
+- **Disk: 249 MB free at the end of the session** (246 MB at the start). The sweep
+  and figure step that took 38 s earlier took over 10 minutes the second time,
+  probably from disk pressure. I deleted nothing. New files: ~9 MB of superseded
+  cells under `runs/t5-1-heldout-mock/superseded/` and two small model JSONs in
+  `runs/models/`.
+- `rule_like` is tuned to how the synthetic env phrases rules ("Rule: never …").
+  Expect to revisit it for ALFWorld.
+- `make_figures.py --runs-dir runs` regenerates *every* run, including the 300 MB
+  dry run. That is slow on this disk. A per-run option would help; I haven't added one.
