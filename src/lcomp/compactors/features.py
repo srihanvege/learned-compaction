@@ -13,6 +13,10 @@ Features (all from the item text and position; never ``item.oracle``):
 - times referenced: later items sharing a content word with it;
 - goal overlap: ``log1p`` of how many of the goal's content words the item
   mentions (a count, not a fraction: the goal's help text dilutes a fraction);
+- rule-like: 1 if the text reads as an instruction (a sentence that starts with
+  *never* / *always* / *avoid* / *do not*, or *must* / *forbidden* anywhere),
+  else 0. Rules share no words with the goal, so goal overlap alone rates them
+  as droppable;
 - budget pressure: context tokens / budget;
 - a bias term.
 
@@ -47,10 +51,17 @@ FEATURE_NAMES: tuple[str, ...] = (
     "position",
     "times_referenced",
     "goal_overlap",
+    "rule_like",
     "pressure",
     "bias",
 )
 _WORD = re.compile(r"[a-z]+")
+# An instruction: a sentence (or a "Rule:"-style clause) that *starts* with an
+# imperative, or "must"/"forbidden" anywhere. Mid-sentence "do not" is usually a
+# statement ("an initial that you do not recognise"), not a rule.
+_RULE = re.compile(
+    r"(?:^|[.!?:;]\s+)(?:never|always|avoid|do not|don't|dont)\b|\b(?:must|forbidden)\b"
+)
 _STOP = frozenset(  # membership only; never iterated
     (
         "the",
@@ -131,6 +142,7 @@ def item_features(items: Sequence[ContextItem], goal: str, budget: int) -> list[
                 idx / (n - 1) if n > 1 else 1.0,
                 math.log1p(later_refs) / 3.0,
                 overlap,
+                1.0 if _RULE.search(item.text.lower()) else 0.0,
                 pressure,
                 1.0,
             ]

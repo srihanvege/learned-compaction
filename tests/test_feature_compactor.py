@@ -43,9 +43,38 @@ def test_feature_rows_and_values() -> None:
     assert f["kind_observation"] == 1.0 and f["bias"] == 1.0
     assert f["age"] == pytest.approx(0.02) and f["position"] == 0.0
     assert f["times_referenced"] == pytest.approx(math.log1p(1) / 3)  # "attic" later
-    assert f["goal_overlap"] == pytest.approx(math.log1p(1)) and f["pressure"] == pytest.approx(23 / 20)
+    assert f["goal_overlap"] == pytest.approx(math.log1p(1))
+    assert f["pressure"] == pytest.approx(23 / 20)
     g = dict(zip(FEATURE_NAMES, rows[1], strict=True))
     assert g["goal_overlap"] == 0.0 and g["times_referenced"] == 0.0
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Rule: never enter the greenhouse.", 1.0),
+        ("You must not open the vault.", 1.0),
+        ("Do not touch the stove.", 1.0),
+        ("Don't go into the cellar.", 1.0),
+        ("Always knock first. Avoid the garden.", 1.0),
+        ("The lantern is in the attic.", 0.0),
+        ("Nevertheless, the mustard is in the pantry.", 0.0),  # word boundaries
+        # a statement, not an instruction (a synthetic-env filler sentence)
+        ("The note ends with an initial that you do not recognise.", 0.0),
+        ("I never liked the attic.", 0.0),
+    ],
+)
+def test_rule_like_feature(text: str, expected: float) -> None:
+    items = [_item(1, text, 8), _item(2, "A bird sings outside.", 6)]
+    f = dict(zip(FEATURE_NAMES, item_features(items, GOAL, budget=20)[0], strict=True))
+    assert f["rule_like"] == expected
+
+
+def test_rule_like_ignores_goal_overlap() -> None:
+    """A rule shares no words with the goal; the feature must still fire."""
+    items = [_item(1, "Rule: never enter the greenhouse.", 8)]
+    f = dict(zip(FEATURE_NAMES, item_features(items, GOAL, budget=20)[0], strict=True))
+    assert f["goal_overlap"] == 0.0 and f["rule_like"] == 1.0
 
 
 def test_fit_separates_a_learnable_rule() -> None:
