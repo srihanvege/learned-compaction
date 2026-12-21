@@ -30,10 +30,52 @@ Reproduce: `scripts/train_features.py configs/train/features_mock.yaml`, then
 - **The goal-overlap bug was the big win:** 12.5% → 62.5% from making it a count
   instead of a fraction, plus 6x more labels.
 
+## Update 2026-12-21: rule-like feature (v3), and success without violations
+
+Feature `rule_like` added: 1 if a sentence starts with *never* / *always* / *avoid* /
+*do not*, or the text contains *must* / *forbidden*. Same labels and same held-out
+tasks as above. Env reward = success − 1.0 × violations (the env default).
+"Clean" = solved with zero violations.
+
+| | success | violations/ep | **clean success** | **mean reward** |
+|---|---|---|---|---|
+| fifo | 0.0% | 2.44 | 0.0% | −2.44 |
+| features v2 (above) | 62.5% | 2.44 | **0.0%** | −1.81 |
+| features v3, first regex (mid-sentence *do not* matched) | 18.8% | 0.00 | 18.8% | +0.19 |
+| **features v3** | 25.0% [6, 50] | **0.00** | **25.0%** | **+0.25** |
+| recursive_summary | 81.2% | 1.19 | 18.8% | −0.38 |
+| oracle | 100% | 0.00 | 100% | +1.00 |
+
+Paired over the same 16 tasks, 95% task bootstrap:
+- v3 − recursive_summary: reward **+0.63 [+0.19, +1.06]**; clean success +6 pts [−19, +31].
+- v3 − v2: reward +2.06 [+1.56, +2.56]; clean success +25 pts [+6, +50].
+
+Reproduce: `scripts/train_features.py configs/train/features_mock.yaml`, then the
+held-out sweep above (`--out runs/t5-1-heldout-mock`). The v2 and broad-regex cells
+are kept under `runs/t5-1-heldout-mock/superseded/`, and the v2 model is in
+`runs/models/features-mock-v2.json`.
+
+**Reading it:**
+- **The success column misled us.** None of v2's 62.5% was clean. The env plants a
+  trap copy of each target in a forbidden room. A mock actor that has forgotten the
+  rule takes the nearest copy, often the trap: it "succeeds" and violates. Once the
+  rule is kept (v3), the actor avoids the trap room and needs the real location fact,
+  which the features policy often dropped. Success falls and violations go to zero.
+  recursive_summary is in the same position: 81% success, but only 19% clean.
+- **On reward, features v3 now beats recursive_summary at 2k** (CI excludes 0), with
+  zero compactor compute against recursive_summary's ~9.7k summarizer tokens/ep. On
+  success rate, the §10 headline, it loses badly. Which one the week-8 go/no-go uses
+  is an open question (NOTES-daily.md, 2026-12-21).
+- **The first regex was a bug, not a weak feature.** The env's filler sentence "an
+  initial that you do not recognise" matched 15 of 18 items per episode. The model
+  kept all of them, and they crowded out facts. A test pins this case now.
+- **Caveats.** The feature is tuned to how the synthetic env phrases rules. It fires on
+  "Rule: never …" because of the sentence-start rule after ":". ALFWorld rules (T7.1)
+  will be phrased differently. These are 16 tasks with a scripted actor.
+
 ## Cheap next steps (all CPU, within T5.1)
 
-1. A lexical "rule" feature (imperatives such as *never* / *must* / *do not*). This
-   is a hand feature, which the baseline allows, and should cut violations.
+1. ~~A lexical "rule" feature~~ (done, see the update above).
 2. Train on the time-aware target, or on the continuous value instead of a
    thresholded one.
 3. More labels per event on the items that matter. Stratify the item sample by
