@@ -189,3 +189,14 @@ because the metric decides what "better" means. T5.2 is blocked on PyTorch.
   Expect to revisit it for ALFWorld.
 - `make_figures.py --runs-dir runs` regenerates *every* run, including the 300 MB
   dry run. That is slow on this disk. A per-run option would help; I haven't added one.
+
+### 2026-12-21, later (interactive session)
+
+- `T5.1: clean success and reward columns in the results table`: open question 1
+  above is half done. `results.md` now shows `clean success` and `reward` (with
+  CIs) beside `success`. The headline metric is unchanged, and the go/no-go metric
+  is still the user's call.
+- `T3.2: make_figures can regenerate only the named runs`:
+  `uv run python scripts/make_figures.py runs/<run>`.
+- **Disk: 198 MB free.** Avoid relabeling or new sweeps until the user frees space.
+
