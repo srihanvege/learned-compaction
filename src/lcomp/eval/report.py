@@ -2,7 +2,8 @@
 
 Reads ``cells/<kind>-b<budget>/`` under a sweep run directory (layout in
 ``lcomp.runner.sweep``) and renders one markdown table: a row per compactor and
-budget with success, violation rate, context, compute, fallback, and wall time.
+budget with success, clean success, reward, violation rate, context, compute,
+fallback, and wall time.
 """
 
 from __future__ import annotations
@@ -29,6 +30,8 @@ class CellResult:
     episodes: tuple[EpisodeMetrics, ...] = ()
     success_ci: Interval | None = None  # task-level bootstrap (eval.bootstrap)
     total_tokens_ci: Interval | None = None
+    clean_success_ci: Interval | None = None
+    reward_ci: Interval | None = None
 
 
 def load_cell(cell_dir: Path, eval_cfg: EvalConfig | None = None) -> CellResult:
@@ -40,7 +43,7 @@ def load_cell(cell_dir: Path, eval_cfg: EvalConfig | None = None) -> CellResult:
     if (cell_dir / "logs" / "timings.jsonl").exists():
         timings = read_timings(cell_dir)
         seconds = statistics.fmean(t.seconds for t in timings) if timings else None
-    success_ci = tokens_ci = None
+    success_ci = tokens_ci = clean_ci = reward_ci = None
     if eval_cfg is not None:
         tasks = [(e.env_id, e.seed) for e in episodes]
         kind, budget = cfg.compactor.kind, cfg.budget
@@ -52,6 +55,8 @@ def load_cell(cell_dir: Path, eval_cfg: EvalConfig | None = None) -> CellResult:
 
         success_ci = ci([float(e.success) for e in episodes], "success")
         tokens_ci = ci([float(e.total_tokens) for e in episodes], "total_tokens")
+        clean_ci = ci([float(e.clean_success) for e in episodes], "clean_success")
+        reward_ci = ci([e.reward for e in episodes], "reward")
     return CellResult(
         cfg.compactor.kind,
         cfg.budget,
@@ -60,6 +65,8 @@ def load_cell(cell_dir: Path, eval_cfg: EvalConfig | None = None) -> CellResult:
         episodes,
         success_ci,
         tokens_ci,
+        clean_ci,
+        reward_ci,
     )
 
 
@@ -85,11 +92,17 @@ def _num(x: float | None, digits: int = 0) -> str:
     return "-" if x is None else f"{x:,.{digits}f}"
 
 
+def _ci_num(iv: Interval | None, digits: int = 2) -> str:
+    return "" if iv is None else f" [{iv.low:.{digits}f}, {iv.high:.{digits}f}]"
+
+
 COLUMNS = (
     "compactor",
     "budget",
     "n",
     "success",
+    "clean success",
+    "reward",
     "violations/ep",
     "mean ctx",
     "peak ctx",
@@ -112,6 +125,8 @@ def results_table(cells: list[CellResult]) -> str:
                 str(c.budget),
                 str(m.n_episodes),
                 _pct(m.success_rate) + _ci_pct(c.success_ci),
+                _pct(m.clean_success_rate) + _ci_pct(c.clean_success_ci),
+                _num(m.mean_reward, 2) + _ci_num(c.reward_ci),
                 _num(m.violation_rate, 2),
                 _num(m.mean_context_tokens),
                 _num(m.peak_context_tokens),

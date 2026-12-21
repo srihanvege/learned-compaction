@@ -37,6 +37,7 @@ def test_table_shape(sweep_dir: Path) -> None:
     assert len(table) == 2 + len(cells(TINY_SWEEP))
     assert all(line.count("|") == len(COLUMNS) + 1 for line in table)
     assert table[2].startswith("| fifo | 140 |")
+    assert COLUMNS[3:6] == ("success", "clean success", "reward")
 
 
 def test_cost_table_has_a_row_per_cell(sweep_dir: Path) -> None:
@@ -53,5 +54,8 @@ def test_cis_bracket_the_mean_and_are_seeded(sweep_dir: Path) -> None:
     for r in a:
         assert r.success_ci is not None and r.total_tokens_ci is not None
         assert r.success_ci.low <= r.metrics.success_rate <= r.success_ci.high
+        assert r.clean_success_ci is not None and r.reward_ci is not None
+        assert r.clean_success_ci.mean == pytest.approx(r.metrics.clean_success_rate)
+        assert r.reward_ci.mean == pytest.approx(r.metrics.mean_reward)
         assert r.total_tokens_ci.mean == pytest.approx(r.metrics.mean_total_tokens)
     assert "[" in results_table(a)

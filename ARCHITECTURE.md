@@ -341,6 +341,8 @@ Keep only tasks the actor **solves with full context in at least 2 of 3 runs** a
 | Metric | Definition |
 |---|---|
 | Success rate | fraction of episodes solved |
+| Clean success rate | fraction solved with zero constraint violations (reported beside success) |
+| Reward | mean env reward per episode, violation penalties included |
 | Context tokens | mean and peak actor input tokens per step |
 | Total compute | actor + summarizer + compactor tokens (ledger) |
 | Constraint violation rate | violations / episodes with constraints |

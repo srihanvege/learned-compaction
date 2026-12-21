@@ -142,3 +142,23 @@ def test_compute_breakdown(episode_log: EpisodeLog) -> None:
 def test_aggregate_rejects_empty() -> None:
     with pytest.raises(ValueError):
         aggregate([])
+
+
+def test_clean_success_and_reward(episode_log: EpisodeLog) -> None:
+    """Clean success = solved with no violated constraint; reward is the env's own."""
+    v = ("rule:0",)
+    cases = [(True, 1.0, ()), (True, 0.5, v), (False, -0.5, v), (False, 0.0, ())]
+    logs = [
+        dataclasses.replace(
+            episode_log,
+            outcome=Outcome(success=s, reward=r, constraint_violations=v, n_constraints=1),
+        )
+        for s, r, v in cases
+    ]
+    eps = [episode_metrics(log) for log in logs]
+    assert [e.clean_success for e in eps] == [True, False, False, False]
+    assert [e.reward for e in eps] == [1.0, 0.5, -0.5, 0.0]
+    m = aggregate(eps)
+    assert m.success_rate == pytest.approx(0.5)
+    assert m.clean_success_rate == pytest.approx(0.25)
+    assert m.mean_reward == pytest.approx(0.25)

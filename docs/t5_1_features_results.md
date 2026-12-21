@@ -73,6 +73,21 @@ are kept under `runs/t5-1-heldout-mock/superseded/`, and the v2 model is in
   "Rule: never …" because of the sentence-start rule after ":". ALFWorld rules (T7.1)
   will be phrased differently. These are 16 tasks with a scripted actor.
 
+### Results table with clean success and reward (2026-12-21, later)
+
+`results.md` now has `clean success` and `reward` columns, each with a task-level
+bootstrap CI, beside `success`. This only adds columns; the headline stays the same.
+Held-out, 2k, 16 tasks:
+
+| compactor | success | clean success | reward | violations/ep |
+|---|---|---|---|---|
+| fifo | 0.0% | 0.0% | -2.44 [-2.69, -2.19] | 2.44 |
+| features v3 | 25.0% [6.2, 50.0] | 25.0% [6.2, 50.0] | 0.25 [0.06, 0.50] | 0.00 |
+| recursive_summary | 81.2% [62.5, 100.0] | 18.8% [0.0, 43.8] | -0.38 [-0.88, 0.06] | 1.19 |
+| oracle | 100.0% | 100.0% | 1.00 | 0.00 |
+
+Which column decides the week-8 go/no-go is still the user's call.
+
 ## Cheap next steps (all CPU, within T5.1)
 
 1. ~~A lexical "rule" feature~~ (done, see the update above).

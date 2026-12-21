@@ -1,6 +1,10 @@
 """Per-episode and per-run metrics (ARCHITECTURE.md §10), computed from logs only.
 
 - success rate: fraction of episodes with ``outcome.success``.
+- clean success rate: fraction solved with no violated constraint. Success alone
+  counts an episode solved while breaking rules, so a policy that forgets the
+  rules can score higher on it (docs/t5_1_features_results.md).
+- reward: mean ``outcome.reward`` (the env's reward, violation penalties included).
 - context tokens: rendered actor context per step (``StepRecord.context_tokens``);
   per episode, the mean over steps and the peak.
 - total compute: actor + summarizer + compactor tokens from the ledger.
@@ -54,6 +58,7 @@ class EpisodeMetrics:
     env_id: str
     seed: int
     success: bool
+    reward: float
     n_constraints: int
     n_violations: int
     n_steps: int
@@ -68,6 +73,10 @@ class EpisodeMetrics:
     recall_calls: int
     recalled_items: int
     recalled_needed: int
+
+    @property
+    def clean_success(self) -> bool:
+        return self.success and self.n_violations == 0
 
     @property
     def total_tokens(self) -> int:
@@ -91,6 +100,7 @@ def episode_metrics(log: EpisodeLog) -> EpisodeMetrics:
         env_id=log.env_id,
         seed=log.seed,
         success=log.outcome.success,
+        reward=log.outcome.reward,
         n_constraints=log.outcome.n_constraints,
         n_violations=len(log.outcome.constraint_violations),
         n_steps=len(log.steps),
@@ -112,6 +122,8 @@ def episode_metrics(log: EpisodeLog) -> EpisodeMetrics:
 class RunMetrics:
     n_episodes: int
     success_rate: float
+    clean_success_rate: float  # solved with zero violations
+    mean_reward: float
     mean_context_tokens: float  # mean over episodes of the per-episode step mean
     peak_context_tokens: float  # mean over episodes of the per-episode peak
     max_context_tokens: int  # largest context any step saw
@@ -140,6 +152,8 @@ def aggregate(episodes: Sequence[EpisodeMetrics]) -> RunMetrics:
     return RunMetrics(
         n_episodes=len(episodes),
         success_rate=mean([float(e.success) for e in episodes]),
+        clean_success_rate=mean([float(e.clean_success) for e in episodes]),
+        mean_reward=mean([e.reward for e in episodes]),
         mean_context_tokens=mean([e.mean_context_tokens for e in episodes]),
         peak_context_tokens=mean([e.peak_context_tokens for e in episodes]),
         max_context_tokens=max(e.peak_context_tokens for e in episodes),
