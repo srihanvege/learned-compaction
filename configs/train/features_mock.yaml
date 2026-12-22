@@ -9,4 +9,8 @@ label_dirs:
   - runs/2026-12-20-synthetic-m2-recursive-summary-2k/labels/mock-rs-2k-train
 out_path: runs/models/features-mock.json
 lambda_tokens: 0.1
-margin: 0.05
+# needed = value(i, DROP) < -margin. With k_continuations=4, one rollout of four
+# going worse moves a value by 0.25, and dropping any item shifts later
+# recursive_summary decisions, so 0.05 marked noise on actor turns and distractors
+# as needed (docs/t5_1_features_results.md). 0.3 asks for more than one rollout.
+margin: 0.3

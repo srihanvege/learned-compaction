@@ -137,10 +137,51 @@ Three problems, in order of size:
    the logging policy*, and recursive_summary loses rules, but the policy being
    trained keeps them.
 
+## Margin 0.3: features v4 (2026-12-22)
+
+Fix for problem 1: `margin: 0.3` in `configs/train/features_mock.yaml`, so an item is
+needed only if dropping it costs more than one rollout of four. The margin comes from
+the noise floor of the training labels (0.25 at K=4), not from held-out results.
+Positives: 90 → 33. Same 1,999 examples and held-out tasks:
+
+| | success | clean success | reward | violations/ep |
+|---|---|---|---|---|
+| features v3 (margin 0.05) | 25.0% [6, 50] | 25.0% | +0.25 | 0.00 |
+| **features v4 (margin 0.3)** | **43.8% [19, 69]** | **43.8% [19, 69]** | **+0.44 [+0.19, +0.69]** | **0.00** |
+| recursive_summary | 81.2% [62, 100] | 18.8% [0, 44] | -0.38 | 1.19 |
+| oracle | 100% | 100% | +1.00 | 0.00 |
+
+Paired over the same 16 tasks (`scripts/compare_cells.py runs/t5-1-heldout-mock
+features recursive_summary`), features v4 minus recursive_summary:
+
+| metric | difference [95% CI over tasks] |
+|---|---|
+| success | -37.5 pts [-68.8, +0.0] |
+| clean success | +25.0 pts [-6.2, +56.2] |
+| reward | **+0.81 [+0.25, +1.44]** |
+| violations/ep | -1.19 [-1.62, -0.75] |
+| total tokens/ep | -2,207 [-7,323, +2,417] |
+
+- **On reward, v4 beats recursive_summary at 2k** with an interval that excludes 0, at
+  about the same total compute. On clean success the interval still includes 0. On
+  success it loses. Which one counts for the go/no-go is still open (NOTES-daily.md).
+- **How it was chosen.** Three margins and one other target were scored on these 16
+  held-out tasks before picking (in memory, no logs kept): margin 0.05 gave 25%
+  clean, 0.3 and 0.7 both gave 43.8%, and a ridge regression on the continuous value
+  (step 2 below) gave 37.5%. The margin rule was fixed from the training labels
+  first; still, with 16 tasks, treat the gap between 37.5% and 43.8% as noise.
+- v3 is kept as `runs/models/features-mock-v3.json` and its cell under
+  `superseded/features-v3-b2048`.
+
 ## Cheap next steps (all CPU, within T5.1)
 
 1. ~~A lexical "rule" feature~~ (done, see the update above).
-2. Train on the time-aware target, or on the continuous value instead of a
-   thresholded one.
+2. ~~Train on the continuous value~~ (tried: ridge regression on the value scored
+   37.5% clean, no better than the 0.3 threshold; not committed). Training on the
+   time-aware oracle truth would only be a diagnostic, since it reads oracle fields.
 3. More labels per event on the items that matter. Stratify the item sample by
    kind, so actor turns don't use up the 5 slots.
+4. Labels from the policy being trained (problem 3). Run features v4 on the training
+   tasks, label those logs, and retrain on both. In its continuations the rules
+   survive, so a dropped location fact should cost something. Whether the label
+   logging policy should change for good is the open question in NOTES-daily.md.
