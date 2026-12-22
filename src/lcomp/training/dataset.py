@@ -14,7 +14,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from lcomp.compactors.features import item_features
+from lcomp.compactors.features import FEATURE_NAMES, item_features
 from lcomp.core.tokens import Tokenizer
 from lcomp.core.types import Action, EpisodeLog
 from lcomp.credit.counterfactual import CounterfactualLabel, ReturnWeights
@@ -41,8 +41,10 @@ def drop_examples(
     settings: EpisodeSettings,
     weights: ReturnWeights,
     margin: float,
+    names: Sequence[str] = FEATURE_NAMES,
 ) -> list[Example]:
-    """Examples for every DROP label, in log order then label order."""
+    """Examples for every DROP label, in log order then label order; feature
+    columns ``names``."""
     by_event: dict[tuple[str, int], list[CounterfactualLabel]] = {}
     for lab in labels:
         if lab.action is Action.DROP:
@@ -53,7 +55,7 @@ def drop_examples(
         for k in events:
             cursor = cursor_before_event(log, k, tokenizer, summarizer, settings)
             items = cursor.cm.items()
-            rows = item_features(items, log.goal, settings.budget)
+            rows = item_features(items, log.goal, settings.budget, names)
             unpinned = [i.item_id for i in items if not i.pinned]
             row_of = dict(zip(unpinned, rows, strict=True))
             for lab in by_event[(log.episode_id, k)]:

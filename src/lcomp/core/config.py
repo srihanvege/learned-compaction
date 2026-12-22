@@ -245,6 +245,8 @@ class TrainFeaturesConfig(_Strict):
     l2: float = Field(default=1e-3, ge=0.0)
     epochs: int = Field(default=2000, gt=0)
     lr: float = Field(default=0.5, gt=0.0)
+    # Feature columns, from compactors.features.KNOWN_FEATURES; None: FEATURE_NAMES.
+    features: list[str] | None = None
 
 
 class EvalConfig(_Strict):

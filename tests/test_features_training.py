@@ -77,6 +77,21 @@ def test_training_job_writes_model_and_report(label_dir: Path, tmp_path: Path) -
     assert train_features(cfg, lambda _: None) == model  # deterministic
 
 
+def test_training_on_a_named_feature_set(label_dir: Path, tmp_path: Path) -> None:
+    names = ["goal_overlap_idf", "rule_like", "bias"]
+    cfg = TrainFeaturesConfig(
+        name="t", label_dirs=[str(label_dir)], out_path=str(tmp_path / "m.json"),
+        features=names, epochs=50,
+    )  # fmt: skip
+    model = train_features(cfg, lambda _: None)
+    assert model.feature_names == tuple(names) and len(model.weights) == 3
+    assert all(len(e.features) == 3 for e in collect_examples(cfg))
+    report = json.loads((tmp_path / "m.report.json").read_text())
+    assert list(report["weights"]) == names
+    with pytest.raises(ValueError, match="unknown feature"):
+        collect_examples(cfg.model_copy(update={"features": ["nope"]}))
+
+
 def test_overlapping_label_dirs_are_refused(label_dir: Path, tmp_path: Path) -> None:
     """A run labeled twice (e.g. a subset run listed beside its superset) would count
     its episodes twice. Episodes are keyed by (config_hash, episode_id)."""

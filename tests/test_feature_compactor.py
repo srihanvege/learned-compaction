@@ -84,11 +84,14 @@ def test_fit_separates_a_learnable_rule() -> None:
         x = [rng.random() for _ in range(3)] + [1.0]
         xs.append(x)
         ys.append(x[0] + 0.2 * rng.random() > 0.7)  # rare-ish positives
-    m = fit_logistic(xs, ys, epochs=500)
-    assert m.weights[0] > 1.0
+    names = ("age", "log_tokens", "position", "bias")  # one per column
+    m = fit_logistic(xs, ys, epochs=500, feature_names=names)
+    assert m.weights[0] > 1.0 and m.feature_names == names
     acc = sum((m.prob(x) > 0.5) == y for x, y in zip(xs, ys, strict=True)) / len(ys)
     assert acc > 0.85
-    assert fit_logistic(xs, ys, epochs=500) == m  # deterministic
+    assert fit_logistic(xs, ys, epochs=500, feature_names=names) == m  # deterministic
+    with pytest.raises(ValueError, match="columns"):
+        fit_logistic(xs, ys, epochs=1)  # 4 columns, 14 default names
 
 
 def test_model_roundtrip(tmp_path: Path) -> None:
@@ -117,3 +120,37 @@ def test_compactor_drops_least_likely_needed_until_fit() -> None:
 def test_compactor_keeps_everything_when_it_fits() -> None:
     comp = FeatureCompactor(LogisticModel(tuple([0.0] * len(FEATURE_NAMES))))
     assert all(d.action is Action.KEEP for d in comp.decide(ITEMS, GOAL, budget=100))
+
+
+def test_idf_goal_overlap_discounts_words_most_items_share() -> None:
+    """A goal word most items contain (the env's "message") says little; a target
+    name few items contain says a lot. The plain count scores both the same."""
+    items = [_item(1, "The crown is in the pantry. A message.")] + [
+        _item(i, "A bird sings. The message ends.") for i in range(2, 7)
+    ]
+    goal = "Collect these objects: crown. Wait for the next message."
+    names = ("goal_overlap", "goal_overlap_idf")
+    rows = item_features(items, goal, budget=100, names=names)
+    (count_t, idf_t), (count_d, idf_d) = rows[0], rows[1]
+    assert count_t == pytest.approx(math.log1p(2)) and count_d == pytest.approx(math.log1p(1))
+    assert idf_d == 0.0  # "message" is in all 6 items: log(7 / 7)
+    assert idf_t == pytest.approx(math.log1p(math.log(7 / 2)))  # "crown": 1 of 6
+
+
+def test_models_compute_the_features_they_were_trained_on(tmp_path: Path) -> None:
+    """Old model files keep their feature set; new ones may name any known subset."""
+    m = LogisticModel((5.0, -1.0), ("goal_overlap_idf", "bias"))
+    m.save(tmp_path / "m.json")
+    assert LogisticModel.load(tmp_path / "m.json") == m
+    old = LogisticModel(tuple(0.0 for _ in FEATURE_NAMES))  # the default set
+    old.save(tmp_path / "old.json")
+    assert LogisticModel.load(tmp_path / "old.json").feature_names == FEATURE_NAMES
+    for bad in (["nope", "bias"], ["bias", "bias"]):
+        (tmp_path / "bad.json").write_text(f'{{"feature_names": {bad!r}, "weights": [1, 1]}}'
+                                           .replace("'", '"'))  # fmt: skip
+        with pytest.raises(ValueError):
+            LogisticModel.load(tmp_path / "bad.json")
+    acts = {d.item_id: d.action for d in FeatureCompactor(m).decide(ITEMS, GOAL, budget=17)}
+    assert acts["e:1:0"] is Action.KEEP and acts["e:2:0"] is Action.DROP
+    with pytest.raises(ValueError, match="unknown feature"):
+        item_features(ITEMS, GOAL, 20, names=("nope",))

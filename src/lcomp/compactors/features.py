@@ -13,12 +13,20 @@ Features (all from the item text and position; never ``item.oracle``):
 - times referenced: later items sharing a content word with it;
 - goal overlap: ``log1p`` of how many of the goal's content words the item
   mentions (a count, not a fraction: the goal's help text dilutes a fraction);
+- goal overlap, idf-weighted (``goal_overlap_idf``, not in the default set): each
+  shared goal word counts ``log((1 + n) / (1 + df))``, where ``df`` of the ``n``
+  unpinned items contain it. A goal word most items share (the synthetic env's
+  help text says "message", and so do many detail sentences) then counts ~0;
 - rule-like: 1 if the text reads as an instruction (a sentence that starts with
   *never* / *always* / *avoid* / *do not*, or *must* / *forbidden* anywhere),
   else 0. Rules share no words with the goal, so goal overlap alone rates them
   as droppable;
 - budget pressure: context tokens / budget;
 - a bias term.
+
+A model names the features it uses (``LogisticModel.feature_names``, any subset
+of ``KNOWN_FEATURES``), and is scored on exactly those, so a model file keeps its
+meaning when a feature is added. ``FEATURE_NAMES`` is the default set for training.
 
 Policy: score every unpinned item with P(needed); drop the least likely first
 (oldest first on ties) until the context fits ``target_fraction x budget``; keep
@@ -55,6 +63,7 @@ FEATURE_NAMES: tuple[str, ...] = (
     "pressure",
     "bias",
 )
+KNOWN_FEATURES: tuple[str, ...] = (*FEATURE_NAMES, "goal_overlap_idf")
 _WORD = re.compile(r"[a-z]+")
 # An instruction: a sentence (or a "Rule:"-style clause) that *starts* with an
 # imperative, or "must"/"forbidden" anywhere. Mid-sentence "do not" is usually a
@@ -120,8 +129,15 @@ def content_words(text: str) -> list[str]:
     return list(seen)
 
 
-def item_features(items: Sequence[ContextItem], goal: str, budget: int) -> list[list[float]]:
-    """One feature row per **unpinned** item, in context order."""
+def check_feature_names(names: Sequence[str]) -> None:
+    unknown = [n for n in names if n not in KNOWN_FEATURES]
+    if unknown:
+        raise ValueError(f"unknown feature(s) {unknown}; known: {KNOWN_FEATURES}")
+    if len(set(names)) != len(names):
+        raise ValueError(f"duplicate feature names in {list(names)}")
+
+
+def _feature_dicts(items: Sequence[ContextItem], goal: str, budget: int) -> list[dict[str, float]]:
     unpinned = [i for i in items if not i.pinned]
     if not unpinned:
         return []
@@ -130,24 +146,36 @@ def item_features(items: Sequence[ContextItem], goal: str, budget: int) -> list[
     goal_words = set(content_words(goal))
     words = [set(content_words(i.text)) for i in unpinned]
     n = len(unpinned)
+    idf = {
+        w: math.log((1 + n) / (1 + sum(1 for ws in words if w in ws))) for w in sorted(goal_words)
+    }
     rows = []
     for idx, item in enumerate(unpinned):
         later_refs = sum(1 for w in words[idx + 1 :] if w & words[idx])
-        overlap = math.log1p(len(words[idx] & goal_words))
-        rows.append(
-            [
-                *(1.0 if item.kind is k else 0.0 for k in _KINDS),
-                (newest - item.step_created) / 100.0,
-                math.log1p(item.n_tokens) / 5.0,
-                idx / (n - 1) if n > 1 else 1.0,
-                math.log1p(later_refs) / 3.0,
-                overlap,
-                1.0 if _RULE.search(item.text.lower()) else 0.0,
-                pressure,
-                1.0,
-            ]
-        )
+        shared = sorted(words[idx] & goal_words)  # sorted: float sums must not depend on hashing
+        row = {f"kind_{k.value}": 1.0 if item.kind is k else 0.0 for k in _KINDS}
+        row["age"] = (newest - item.step_created) / 100.0
+        row["log_tokens"] = math.log1p(item.n_tokens) / 5.0
+        row["position"] = idx / (n - 1) if n > 1 else 1.0
+        row["times_referenced"] = math.log1p(later_refs) / 3.0
+        row["goal_overlap"] = math.log1p(len(shared))
+        row["goal_overlap_idf"] = math.log1p(sum(idf[w] for w in shared))
+        row["rule_like"] = 1.0 if _RULE.search(item.text.lower()) else 0.0
+        row["pressure"] = pressure
+        row["bias"] = 1.0
+        rows.append(row)
     return rows
+
+
+def item_features(
+    items: Sequence[ContextItem],
+    goal: str,
+    budget: int,
+    names: Sequence[str] = FEATURE_NAMES,
+) -> list[list[float]]:
+    """One feature row per **unpinned** item, in context order, columns ``names``."""
+    check_feature_names(names)
+    return [[row[name] for name in names] for row in _feature_dicts(items, goal, budget)]
 
 
 # --------------------------------------------------------------------------- model
@@ -179,9 +207,14 @@ class LogisticModel:
     def load(path: Path) -> LogisticModel:
         data = json.loads(path.read_text(encoding="utf-8"))
         names = tuple(data["feature_names"])
-        if names != FEATURE_NAMES:
-            raise ValueError(f"{path}: model features {names} != code features {FEATURE_NAMES}")
-        return LogisticModel(tuple(float(w) for w in data["weights"]), names)
+        weights = tuple(float(w) for w in data["weights"])
+        try:
+            check_feature_names(names)
+        except ValueError as e:
+            raise ValueError(f"{path}: {e}") from None
+        if len(weights) != len(names):
+            raise ValueError(f"{path}: {len(weights)} weights for {len(names)} features")
+        return LogisticModel(weights, names)
 
 
 def fit_logistic(
@@ -192,6 +225,7 @@ def fit_logistic(
     epochs: int = 2000,
     lr: float = 0.5,
     balance: bool = True,
+    feature_names: Sequence[str] = FEATURE_NAMES,
 ) -> LogisticModel:
     """Full-batch gradient descent on L2-regularized log loss; deterministic.
 
@@ -201,6 +235,8 @@ def fit_logistic(
     if not xs or len(xs) != len(ys):
         raise ValueError("need aligned, non-empty xs and ys")
     d = len(xs[0])
+    if d != len(feature_names):
+        raise ValueError(f"{d} feature columns for {len(feature_names)} feature names")
     n_pos = sum(ys)
     n_neg = len(ys) - n_pos
     if balance and n_pos and n_neg:
@@ -217,7 +253,7 @@ def fit_logistic(
             for j in range(d):
                 grad[j] += s * err * x[j] / total
         w = [wi - lr * g for wi, g in zip(w, grad, strict=True)]
-    return LogisticModel(tuple(w))
+    return LogisticModel(tuple(w), tuple(feature_names))
 
 
 # --------------------------------------------------------------------------- policy
@@ -233,7 +269,8 @@ class FeatureCompactor:
 
     def decide(self, items: list[ContextItem], goal: str, budget: int) -> list[Decision]:
         unpinned = [i for i in items if not i.pinned]
-        probs = [self.model.prob(x) for x in item_features(items, goal, budget)]
+        rows = item_features(items, goal, budget, self.model.feature_names)
+        probs = [self.model.prob(x) for x in rows]
         excess = sum(i.n_tokens for i in items) - int(self.target_fraction * budget)
         order = sorted(range(len(unpinned)), key=lambda k: (probs[k], unpinned[k].step_created, k))
         drop: set[int] = set()
