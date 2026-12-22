@@ -3,6 +3,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from lcomp.core.config import config_hash, load_config
 from lcomp.core.logio import read_episode_logs
 from lcomp.runner.sweep import cells, read_timings, run_sweep
@@ -61,3 +63,12 @@ def test_sweep_is_deterministic(tmp_path: Path) -> None:
         assert (a[key] / "logs" / "episodes.jsonl").read_bytes() == (
             b[key] / "logs" / "episodes.jsonl"
         ).read_bytes()
+
+
+def test_resume_refuses_logs_from_another_config(tmp_path: Path) -> None:
+    """A changed sweep must not silently reuse a stage run under the old config,
+    e.g. the FIFO filter after the tightest budget changed."""
+    _run(tmp_path)
+    tighter = SWEEP.model_copy(update={"budgets": [120, *SWEEP.budgets]})
+    with pytest.raises(ValueError, match="another config"):
+        run_sweep(tighter, tmp_path, lambda _: None)

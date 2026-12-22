@@ -21,7 +21,7 @@ from pathlib import Path
 
 import yaml
 
-from lcomp.core.config import CompactorConfig, ExperimentConfig, SweepConfig
+from lcomp.core.config import CompactorConfig, ExperimentConfig, SweepConfig, config_hash
 from lcomp.core.logio import read_episode_logs, write_episode_logs
 from lcomp.core.types import EpisodeLog
 from lcomp.eval.filter import FilterReport, filter_tasks
@@ -138,8 +138,16 @@ def run_sweep(
         dirs[key] = run_dir
         path = run_dir / "logs" / "episodes.jsonl"
         if path.exists():
+            logs = read_episode_logs(path)
+            want = config_hash(cfg)
+            stale = sorted({x.config_hash for x in logs} - {want})
+            if stale:
+                raise ValueError(
+                    f"{key}: {path} was run under another config (hash {stale[0]}, the "
+                    f"sweep now asks for {want}); use a new --out, or move that stage aside"
+                )
             log(f"{key}: reusing {path}")
-            return read_episode_logs(path)
+            return logs
         rt = build_runtime(cfg, shared)
         shared = shared or rt
         logs, timings = run_tasks(cfg, idx, reps, rt)
