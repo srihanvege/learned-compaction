@@ -1,0 +1,42 @@
+# T5.1 validation tasks for choosing between feature-compactor variants, so the
+# held-out tasks (t5_1_heldout_mock.yaml, master_seed 1) stay a test set that is
+# checked once per chosen model. Training uses master_seed 0.
+# Run: uv run python scripts/run_sweep.py configs/sweeps/t5_1_val_mock.yaml --out runs/t5-1-val-mock
+name: t5-1-val-mock
+budgets: [2048]
+full_budget: 16000
+n_candidates: 60
+n_tasks: 30
+repeats: 1
+filter:
+  n_full_runs: 3
+  min_full_successes: 2
+  max_fifo_success_rate: 0.0
+base:
+  master_seed: 2  # validation: master_seed 0 trains, 1 is the held-out test set
+  budget: 16000  # overridden per cell
+  max_steps: 180
+  tokenizer:
+    kind: regex
+  env:
+    n_rooms: 12
+    n_targets: 4
+    n_decoys: 6
+    n_distractors: 120
+    n_fact_updates: 6
+    n_constraints: 3
+    constraint_delay: 40
+    message_detail: 4
+    horizon: 154  # canonical solution (146 steps) + 8 slack: guessing a forgotten room rarely fits
+  actor:
+    kind: mock
+  memory:
+    summarizer:
+      kind: truncate
+      max_tokens: 16
+compactors:
+  - kind: fifo
+  - kind: recursive_summary
+  - kind: features
+    model: runs/models/features-mock.json
+  - kind: oracle

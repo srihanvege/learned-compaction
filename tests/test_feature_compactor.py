@@ -9,6 +9,7 @@ import pytest
 from lcomp.compactors.base import Compactor
 from lcomp.compactors.features import (
     FEATURE_NAMES,
+    KNOWN_FEATURES,
     FeatureCompactor,
     LogisticModel,
     content_words,
@@ -39,14 +40,17 @@ def test_content_words() -> None:
 def test_feature_rows_and_values() -> None:
     rows = item_features(ITEMS, GOAL, budget=20)
     assert len(rows) == 3 and all(len(r) == len(FEATURE_NAMES) for r in rows)
-    f = dict(zip(FEATURE_NAMES, rows[0], strict=True))
+    known = item_features(ITEMS, GOAL, budget=20, names=KNOWN_FEATURES)
+    f = dict(zip(KNOWN_FEATURES, known[0], strict=True))
+    assert rows[0] == [f[n] for n in FEATURE_NAMES]
     assert f["kind_observation"] == 1.0 and f["bias"] == 1.0
     assert f["age"] == pytest.approx(0.02) and f["position"] == 0.0
     assert f["times_referenced"] == pytest.approx(math.log1p(1) / 3)  # "attic" later
     assert f["goal_overlap"] == pytest.approx(math.log1p(1))
+    assert f["goal_overlap_idf"] == pytest.approx(math.log1p(math.log(4 / 2)))  # 1 of 3
     assert f["pressure"] == pytest.approx(23 / 20)
-    g = dict(zip(FEATURE_NAMES, rows[1], strict=True))
-    assert g["goal_overlap"] == 0.0 and g["times_referenced"] == 0.0
+    g = dict(zip(KNOWN_FEATURES, known[1], strict=True))
+    assert g["goal_overlap"] == g["goal_overlap_idf"] == g["times_referenced"] == 0.0
 
 
 @pytest.mark.parametrize(
@@ -74,7 +78,7 @@ def test_rule_like_ignores_goal_overlap() -> None:
     """A rule shares no words with the goal; the feature must still fire."""
     items = [_item(1, "Rule: never enter the greenhouse.", 8)]
     f = dict(zip(FEATURE_NAMES, item_features(items, GOAL, budget=20)[0], strict=True))
-    assert f["goal_overlap"] == 0.0 and f["rule_like"] == 1.0
+    assert f["goal_overlap_idf"] == 0.0 and f["rule_like"] == 1.0
 
 
 def test_fit_separates_a_learnable_rule() -> None:
@@ -105,7 +109,7 @@ def test_model_roundtrip(tmp_path: Path) -> None:
 
 def test_compactor_drops_least_likely_needed_until_fit() -> None:
     w = [0.0] * len(FEATURE_NAMES)
-    w[FEATURE_NAMES.index("goal_overlap")] = 10.0  # goal-related items are needed
+    w[FEATURE_NAMES.index("goal_overlap_idf")] = 10.0  # goal-related items are needed
     comp = FeatureCompactor(LogisticModel(tuple(w)))
     assert isinstance(comp, Compactor)
     decisions = comp.decide(ITEMS, GOAL, budget=17)  # 23 tokens: must free 6
@@ -142,9 +146,11 @@ def test_models_compute_the_features_they_were_trained_on(tmp_path: Path) -> Non
     m = LogisticModel((5.0, -1.0), ("goal_overlap_idf", "bias"))
     m.save(tmp_path / "m.json")
     assert LogisticModel.load(tmp_path / "m.json") == m
-    old = LogisticModel(tuple(0.0 for _ in FEATURE_NAMES))  # the default set
+    pre_v5 = tuple("goal_overlap" if n == "goal_overlap_idf" else n for n in FEATURE_NAMES)
+    old = LogisticModel(tuple(0.0 for _ in pre_v5), pre_v5)  # a v2-v4 model file
     old.save(tmp_path / "old.json")
-    assert LogisticModel.load(tmp_path / "old.json").feature_names == FEATURE_NAMES
+    assert LogisticModel.load(tmp_path / "old.json").feature_names == pre_v5
+    assert "goal_overlap" not in FEATURE_NAMES  # new models train on the idf overlap
     for bad in (["nope", "bias"], ["bias", "bias"]):
         (tmp_path / "bad.json").write_text(f'{{"feature_names": {bad!r}, "weights": [1, 1]}}'
                                            .replace("'", '"'))  # fmt: skip

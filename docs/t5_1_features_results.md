@@ -173,6 +173,56 @@ features recursive_summary`), features v4 minus recursive_summary:
 - v3 is kept as `runs/models/features-mock-v3.json` and its cell under
   `superseded/features-v3-b2048`.
 
+## Validation tasks, and idf goal overlap: features v5 (2026-12-22)
+
+**Validation set.** Margins, targets and features were being chosen with the 16
+held-out tasks in view. `configs/sweeps/t5_1_val_mock.yaml` adds 25 validation tasks
+(master_seed 2, 60 candidates filtered the same way). Variants are now chosen on
+those. The held-out tasks (master_seed 1) are run once per chosen model. On
+validation, v4 scores 20% clean, not the 43.8% it scored on the held-out tasks.
+
+**The "message" bug.** At the event where v4 dropped a held-out episode's location
+facts, distractors outranked them. Goal overlap counted 1 for 47 of ~120 distractors
+because the goal's help text ("...receive the next message") and their detail
+sentences share the word "message". A target's location fact also counts 1. The new
+feature `goal_overlap_idf` weights each shared goal word by `log((1+n)/(1+df))` over
+the n unpinned items, so "message" counts ~0 and a target's name counts a lot. It
+replaces the count in the default feature set (`FEATURE_NAMES`). A model file names
+its own features, so v2-v4 still load and behave as before. Same labels and margin.
+Train AUROC against the labels goes from 0.78 to 0.93.
+
+| features | validation clean success (25 tasks) | held-out clean success (16 tasks) |
+|---|---|---|
+| v4 (count overlap) | 20.0% [8, 36] | 43.8% [19, 69] |
+| **v5 (idf overlap)** | **76.0% [60, 92]** | **100% [100, 100]** |
+| recursive_summary | 16.0% [4, 32] | 18.8% [0, 44] |
+| oracle | 100% | 100% |
+
+v5 has zero violations on both sets, so its success equals its clean success.
+Paired, v5 minus recursive_summary, 95% CI over tasks:
+
+| metric | validation | held-out |
+|---|---|---|
+| success | +0.0 pts [-28, +28] | +18.8 pts [+0, +38] |
+| clean success | **+60.0 pts [+36, +80]** | **+81.2 pts [+62, +100]** |
+| reward | **+1.44 [+1.04, +1.84]** | **+1.38 [+0.88, +1.88]** |
+| total tokens/ep | -11,752 [-16,621, -6,775] | -10,630 [-15,188, -5,874] |
+
+- **v5 beats recursive_summary on clean success and reward, on both task sets, with
+  less total compute, and ties it on raw success.** That holds whichever metric the
+  go/no-go settles on, but the go/no-go is for the LM policy (T5.2). v5 is the bar
+  that policy has to clear, and on this env the bar is now high.
+- **Read 76% as the estimate, not 100%.** The held-out tasks look easier for this
+  policy (v4: 44% there against 20% on validation), and one held-out episode was
+  inspected to find the bug. The bug is in every episode's text, training included.
+- **What is left is a tokenizer limit.** All 6 failing validation episodes lose a fact
+  about the "key" or the "map": content words need 4+ letters, so 3-letter names never
+  count as goal words. The 4-letter cutoff kept out function words, which the idf
+  weight now handles.
+- Reproduce: `scripts/train_features.py configs/train/features_mock.yaml`, then both
+  sweeps. v5 is pinned as `runs/models/features-mock-v5.json`; v4 cells are under each
+  run's `superseded/`.
+
 ## Cheap next steps (all CPU, within T5.1)
 
 1. ~~A lexical "rule" feature~~ (done, see the update above).

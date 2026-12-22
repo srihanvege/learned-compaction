@@ -11,12 +11,13 @@ Features (all from the item text and position; never ``item.oracle``):
 - size: ``log1p(n_tokens)``;
 - position among unpinned items (0 = oldest, 1 = newest);
 - times referenced: later items sharing a content word with it;
-- goal overlap: ``log1p`` of how many of the goal's content words the item
-  mentions (a count, not a fraction: the goal's help text dilutes a fraction);
-- goal overlap, idf-weighted (``goal_overlap_idf``, not in the default set): each
-  shared goal word counts ``log((1 + n) / (1 + df))``, where ``df`` of the ``n``
-  unpinned items contain it. A goal word most items share (the synthetic env's
-  help text says "message", and so do many detail sentences) then counts ~0;
+- goal overlap, idf-weighted (``goal_overlap_idf``): ``log1p`` of the summed
+  weight of the goal's content words the item mentions, each counting
+  ``log((1 + n) / (1 + df))`` where ``df`` of the ``n`` unpinned items contain it.
+  A goal word most items share (the synthetic env's help text says "message", and
+  so do many detail sentences) then counts ~0, and a target's name a lot;
+- goal overlap as a plain count (``goal_overlap``, not in the default set since v5;
+  older models use it). A fraction would be worse: the help text dilutes it;
 - rule-like: 1 if the text reads as an instruction (a sentence that starts with
   *never* / *always* / *avoid* / *do not*, or *must* / *forbidden* anywhere),
   else 0. Rules share no words with the goal, so goal overlap alone rates them
@@ -52,18 +53,21 @@ _KINDS: tuple[ItemKind, ...] = (
     ItemKind.SUMMARY,
     ItemKind.ARCHIVE_STUB,
 )
-FEATURE_NAMES: tuple[str, ...] = (
+KNOWN_FEATURES: tuple[str, ...] = (
     *(f"kind_{k.value}" for k in _KINDS),
     "age",
     "log_tokens",
     "position",
     "times_referenced",
     "goal_overlap",
+    "goal_overlap_idf",
     "rule_like",
     "pressure",
     "bias",
 )
-KNOWN_FEATURES: tuple[str, ...] = (*FEATURE_NAMES, "goal_overlap_idf")
+# Default set for new models (features v5 on): the idf overlap replaces the count.
+# Models trained before keep the count, since a model names its own features.
+FEATURE_NAMES: tuple[str, ...] = tuple(n for n in KNOWN_FEATURES if n != "goal_overlap")
 _WORD = re.compile(r"[a-z]+")
 # An instruction: a sentence (or a "Rule:"-style clause) that *starts* with an
 # imperative, or "must"/"forbidden" anywhere. Mid-sentence "do not" is usually a
