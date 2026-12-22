@@ -88,6 +88,17 @@ Held-out, 2k, 16 tasks:
 
 Which column decides the week-8 go/no-go is still the user's call.
 
+### Duplicate training labels (2026-12-22)
+
+`configs/train/features_mock.yaml` listed the dry run's 800 labels beside the 100-episode
+run's 4,000, but the dry run's 20 episodes are among those 100, with identical labels.
+Every model above saw 400 DROP examples twice. `collect_examples` now refuses an episode
+(config hash plus episode id) that appears in two label dirs, and the config lists the
+100-episode run only. Retrained on 1,999 unique examples (90 needed): the weights barely
+move, and the held-out row is unchanged (25.0% success and clean success, reward +0.25,
+0 violations). The old model is kept as `runs/models/features-mock-v3-dup.json` and its
+cell under `superseded/features-v3-dup-b2048`.
+
 ## Cheap next steps (all CPU, within T5.1)
 
 1. ~~A lexical "rule" feature~~ (done, see the update above).

@@ -16,13 +16,26 @@ from lcomp.training.dataset import Example, drop_examples
 
 
 def collect_examples(cfg: TrainFeaturesConfig) -> list[Example]:
+    """Examples from every label dir. An episode is (config_hash, episode_id): the same
+    task under another config is another episode, but the same episode labeled in two
+    dirs (a subset run listed beside its superset) is refused, not counted twice."""
     examples: list[Example] = []
+    seen: dict[tuple[str, str], Path] = {}
     for label_dir in map(Path, cfg.label_dirs):
         run_dir = label_dir.parents[1]
         config = load_config(run_dir / "config.yaml")
         rt = build_runtime(config)
         labels = labels_from_json((label_dir / "labels.jsonl").read_text(encoding="utf-8"))
         logs = read_episode_logs(run_dir / "logs" / "episodes.jsonl")
+        hash_of = {log.episode_id: log.config_hash for log in logs}
+        keys = sorted({(hash_of[lab.episode_id], lab.episode_id) for lab in labels})
+        clash = [k for k in keys if k in seen]
+        if clash:
+            raise ValueError(
+                f"{label_dir}: {len(clash)} episodes already labeled in {seen[clash[0]]} "
+                f"(first: {clash[0][1]}); list each labeled episode once"
+            )
+        seen.update(dict.fromkeys(keys, label_dir))
         weights = ReturnWeights(cfg.lambda_tokens, cfg.lambda_compactor, config.budget)
         examples += drop_examples(
             logs, labels, rt.tokenizer, rt.summarizer, episode_settings(config), weights, cfg.margin

@@ -77,6 +77,36 @@ def test_training_job_writes_model_and_report(label_dir: Path, tmp_path: Path) -
     assert train_features(cfg, lambda _: None) == model  # deterministic
 
 
+def test_overlapping_label_dirs_are_refused(label_dir: Path, tmp_path: Path) -> None:
+    """A run labeled twice (e.g. a subset run listed beside its superset) would count
+    its episodes twice. Episodes are keyed by (config_hash, episode_id)."""
+    cfg = TrainFeaturesConfig(
+        name="t", label_dirs=[str(label_dir), str(label_dir)], out_path=str(tmp_path / "m.json")
+    )
+    with pytest.raises(ValueError, match="already labeled"):
+        collect_examples(cfg)
+
+
+def test_same_tasks_under_another_config_are_not_duplicates(
+    label_dir: Path, tmp_path_factory: pytest.TempPathFactory
+) -> None:
+    other = CFG.model_copy(update={"budget": 150})
+    run = tmp_path_factory.mktemp("run150")
+    logs, timings = run_tasks(other, [0, 1], 1, build_runtime(other))
+    write_run(run, other, logs, timings)
+    job = LabelJobConfig.model_validate(
+        {"name": "j", "run_dir": str(run), "master_seed": 0,
+         "labeling": {"k_continuations": 1, "n_alternatives": 1, "max_items_per_event": 2,
+                      "events_per_episode": 1}}
+    )  # fmt: skip
+    other_dir = run_label_job(job, lambda _: None)
+    cfg = TrainFeaturesConfig(
+        name="t", label_dirs=[str(label_dir), str(other_dir)], out_path="unused.json"
+    )
+    ids = {e.episode_id for e in collect_examples(cfg)}
+    assert {log.episode_id for log in logs} <= ids  # same episode ids, different runs
+
+
 def test_feature_rows_cover_unpinned_items_only() -> None:
     assert item_features([], "goal", 10) == []
 
