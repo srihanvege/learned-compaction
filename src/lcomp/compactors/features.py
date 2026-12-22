@@ -11,11 +11,14 @@ Features (all from the item text and position; never ``item.oracle``):
 - size: ``log1p(n_tokens)``;
 - position among unpinned items (0 = oldest, 1 = newest);
 - times referenced: later items sharing a content word with it;
-- goal overlap, idf-weighted (``goal_overlap_idf``): ``log1p`` of the summed
+- goal overlap, idf-weighted (``goal_overlap_idf``, v5 only): ``log1p`` of the summed
   weight of the goal's content words the item mentions, each counting
   ``log((1 + n) / (1 + df))`` where ``df`` of the ``n`` unpinned items contain it.
   A goal word most items share (the synthetic env's help text says "message", and
   so do many detail sentences) then counts ~0, and a target's name a lot;
+- the same over words of 3+ letters (``goal_overlap_idf3``, the default since v6),
+  so short object names ("key", "map") count; common 3-letter function words are
+  stopwords;
 - goal overlap as a plain count (``goal_overlap``, not in the default set since v5;
   older models use it). A fraction would be worse: the help text dilutes it;
 - rule-like: 1 if the text reads as an instruction (a sentence that starts with
@@ -61,13 +64,16 @@ KNOWN_FEATURES: tuple[str, ...] = (
     "times_referenced",
     "goal_overlap",
     "goal_overlap_idf",
+    "goal_overlap_idf3",
     "rule_like",
     "pressure",
     "bias",
 )
-# Default set for new models (features v5 on): the idf overlap replaces the count.
-# Models trained before keep the count, since a model names its own features.
-FEATURE_NAMES: tuple[str, ...] = tuple(n for n in KNOWN_FEATURES if n != "goal_overlap")
+# Default set for new models: the idf overlap over 3+ letter words (features v6 on)
+# replaces the count (v2-v4) and the 4+ letter idf overlap (v5). Older models keep
+# theirs, since a model names its own features.
+_NOT_DEFAULT = ("goal_overlap", "goal_overlap_idf")
+FEATURE_NAMES: tuple[str, ...] = tuple(n for n in KNOWN_FEATURES if n not in _NOT_DEFAULT)
 _WORD = re.compile(r"[a-z]+")
 # An instruction: a sentence (or a "Rule:"-style clause) that *starts* with an
 # imperative, or "must"/"forbidden" anywhere. Mid-sentence "do not" is usually a
@@ -120,15 +126,54 @@ _STOP = frozenset(  # membership only; never iterated
         "very",
         "action",
         "reply",
+        # 3-letter function words, for min_len=3 (goal_overlap_idf3)
+        "all",
+        "any",
+        "are",
+        "but",
+        "can",
+        "did",
+        "for",
+        "had",
+        "has",
+        "her",
+        "him",
+        "his",
+        "how",
+        "its",
+        "let",
+        "may",
+        "nor",
+        "not",
+        "now",
+        "off",
+        "one",
+        "our",
+        "out",
+        "own",
+        "per",
+        "say",
+        "see",
+        "she",
+        "too",
+        "use",
+        "via",
+        "was",
+        "way",
+        "who",
+        "why",
+        "yet",
+        "you",
     )
 )
 
 
-def content_words(text: str) -> list[str]:
-    """Lowercase words of 4+ letters that are not stopwords, in first-seen order."""
+def content_words(text: str, min_len: int = 4) -> list[str]:
+    """Lowercase words of ``min_len``+ letters that are not stopwords, in first-seen
+    order."""
     seen: dict[str, None] = {}
     for w in _WORD.findall(text.lower()):
-        if len(w) >= 4 and w not in _STOP:
+        if len(w) >= min_len and w not in _STOP:
             seen.setdefault(w, None)
     return list(seen)
 
@@ -141,6 +186,12 @@ def check_feature_names(names: Sequence[str]) -> None:
         raise ValueError(f"duplicate feature names in {list(names)}")
 
 
+def _idf(goal_words: set[str], words: Sequence[set[str]]) -> dict[str, float]:
+    """``log((1 + n) / (1 + df))`` per goal word, over the ``n`` items' word sets."""
+    n = len(words)
+    return {g: math.log((1 + n) / (1 + sum(1 for ws in words if g in ws))) for g in goal_words}
+
+
 def _feature_dicts(items: Sequence[ContextItem], goal: str, budget: int) -> list[dict[str, float]]:
     unpinned = [i for i in items if not i.pinned]
     if not unpinned:
@@ -150,9 +201,10 @@ def _feature_dicts(items: Sequence[ContextItem], goal: str, budget: int) -> list
     goal_words = set(content_words(goal))
     words = [set(content_words(i.text)) for i in unpinned]
     n = len(unpinned)
-    idf = {
-        w: math.log((1 + n) / (1 + sum(1 for ws in words if w in ws))) for w in sorted(goal_words)
-    }
+    idf = _idf(goal_words, words)
+    goal3 = set(content_words(goal, min_len=3))
+    words3 = [set(content_words(i.text, min_len=3)) for i in unpinned]
+    idf3 = _idf(goal3, words3)
     rows = []
     for idx, item in enumerate(unpinned):
         later_refs = sum(1 for w in words[idx + 1 :] if w & words[idx])
@@ -164,6 +216,8 @@ def _feature_dicts(items: Sequence[ContextItem], goal: str, budget: int) -> list
         row["times_referenced"] = math.log1p(later_refs) / 3.0
         row["goal_overlap"] = math.log1p(len(shared))
         row["goal_overlap_idf"] = math.log1p(sum(idf[w] for w in shared))
+        shared3 = sorted(words3[idx] & goal3)
+        row["goal_overlap_idf3"] = math.log1p(sum(idf3[w] for w in shared3))
         row["rule_like"] = 1.0 if _RULE.search(item.text.lower()) else 0.0
         row["pressure"] = pressure
         row["bias"] = 1.0

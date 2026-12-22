@@ -215,13 +215,53 @@ Paired, v5 minus recursive_summary, 95% CI over tasks:
 - **Read 76% as the estimate, not 100%.** The held-out tasks look easier for this
   policy (v4: 44% there against 20% on validation), and one held-out episode was
   inspected to find the bug. The bug is in every episode's text, training included.
-- **What is left is a tokenizer limit.** All 6 failing validation episodes lose a fact
+- **What was left was a tokenizer limit.** All 6 failing validation episodes lose a fact
   about the "key" or the "map": content words need 4+ letters, so 3-letter names never
-  count as goal words. The 4-letter cutoff kept out function words, which the idf
-  weight now handles.
+  count as goal words. Fixed in v6, below.
 - Reproduce: `scripts/train_features.py configs/train/features_mock.yaml`, then both
   sweeps. v5 is pinned as `runs/models/features-mock-v5.json`; v4 cells are under each
   run's `superseded/`.
+
+## 3-letter goal words: features v6 (2026-12-22)
+
+`goal_overlap_idf3` is the same idf overlap over words of 3+ letters, with common
+3-letter function words ("you", "are", "not", ...) as stopwords. It replaces
+`goal_overlap_idf` in the default set. Same labels and margin; chosen on validation
+(v5 76% → 100%), then the held-out tasks once:
+
+| | validation clean success (25) | held-out clean success (16) | violations/ep |
+|---|---|---|---|
+| v4 (count) | 20.0% | 43.8% | 0.00 |
+| v5 (idf, 4+ letters) | 76.0% | 100% | 0.00 |
+| **v6 (idf, 3+ letters)** | **100% [100, 100]** | **93.8% [81, 100]** | **0.00** |
+| recursive_summary | 16.0% (raw success 76.0%) | 18.8% (raw success 81.2%) | 1.44 / 1.19 |
+| oracle | 100% | 100% | 0.00 |
+
+Paired, v6 minus recursive_summary, 95% CI over tasks:
+
+| metric | validation (25) | held-out (16) |
+|---|---|---|
+| success | **+24.0 pts [+8, +40]** | +12.5 pts [-12.5, +37.5] |
+| clean success | **+84.0 pts [+68, +96]** | **+75.0 pts [+50, +94]** |
+| reward | **+1.68 [+1.28, +2.08]** | **+1.31 [+0.81, +1.81]** |
+| total tokens/ep | -17,670 [-20,551, -15,084] | -13,899 [-18,649, -9,231] |
+
+- **v6 beats recursive_summary at 2k on every metric on validation, raw success
+  included, at ~6% less total compute** (no summarizer calls). On the held-out tasks
+  the raw-success interval includes 0. Clean success and reward exclude it on both.
+- **The one held-out failure** (synthetic-00034) dropped the final move fact for the
+  locket, a 6-letter name, so it is not the 3-letter issue. It is reported, not tuned.
+- **What this says about the env.** Once two lexical bugs were fixed, a 14-weight
+  logistic model on hand features reaches the oracle on validation. At 2k, the
+  synthetic env's difficulty is mostly lexical: keep "never" rules and facts naming a
+  target, drop the rest. The LM policy (T5.2) has this bar to clear. If the env is to
+  separate them, it needs what lexical features cannot see: stale facts that name a
+  target (move chains, where only the last fact counts), smaller budgets, or rules
+  without a keyword. That is a design question for the user (NOTES-daily.md).
+- Fit note: `fit_logistic` does not fully converge along bias versus pressure
+  (pressure is constant within an event), so column order shifts those two weights by
+  up to 0.7. It cannot change a ranking within an event; predictions move by <0.03.
+- v6 is pinned as `runs/models/features-mock-v6.json`; v5 cells are under `superseded/`.
 
 ## Cheap next steps (all CPU, within T5.1)
 

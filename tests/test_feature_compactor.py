@@ -78,7 +78,7 @@ def test_rule_like_ignores_goal_overlap() -> None:
     """A rule shares no words with the goal; the feature must still fire."""
     items = [_item(1, "Rule: never enter the greenhouse.", 8)]
     f = dict(zip(FEATURE_NAMES, item_features(items, GOAL, budget=20)[0], strict=True))
-    assert f["goal_overlap_idf"] == 0.0 and f["rule_like"] == 1.0
+    assert f["goal_overlap_idf3"] == 0.0 and f["rule_like"] == 1.0
 
 
 def test_fit_separates_a_learnable_rule() -> None:
@@ -109,7 +109,7 @@ def test_model_roundtrip(tmp_path: Path) -> None:
 
 def test_compactor_drops_least_likely_needed_until_fit() -> None:
     w = [0.0] * len(FEATURE_NAMES)
-    w[FEATURE_NAMES.index("goal_overlap_idf")] = 10.0  # goal-related items are needed
+    w[FEATURE_NAMES.index("goal_overlap_idf3")] = 10.0  # goal-related items are needed
     comp = FeatureCompactor(LogisticModel(tuple(w)))
     assert isinstance(comp, Compactor)
     decisions = comp.decide(ITEMS, GOAL, budget=17)  # 23 tokens: must free 6
@@ -146,11 +146,11 @@ def test_models_compute_the_features_they_were_trained_on(tmp_path: Path) -> Non
     m = LogisticModel((5.0, -1.0), ("goal_overlap_idf", "bias"))
     m.save(tmp_path / "m.json")
     assert LogisticModel.load(tmp_path / "m.json") == m
-    pre_v5 = tuple("goal_overlap" if n == "goal_overlap_idf" else n for n in FEATURE_NAMES)
-    old = LogisticModel(tuple(0.0 for _ in pre_v5), pre_v5)  # a v2-v4 model file
-    old.save(tmp_path / "old.json")
-    assert LogisticModel.load(tmp_path / "old.json").feature_names == pre_v5
-    assert "goal_overlap" not in FEATURE_NAMES  # new models train on the idf overlap
+    for overlap in ("goal_overlap", "goal_overlap_idf"):  # v2-v4 and v5 model files
+        names = tuple(overlap if n == "goal_overlap_idf3" else n for n in FEATURE_NAMES)
+        LogisticModel(tuple(0.0 for _ in names), names).save(tmp_path / "old.json")
+        assert LogisticModel.load(tmp_path / "old.json").feature_names == names
+    assert "goal_overlap" not in FEATURE_NAMES and "goal_overlap_idf" not in FEATURE_NAMES
     for bad in (["nope", "bias"], ["bias", "bias"]):
         (tmp_path / "bad.json").write_text(f'{{"feature_names": {bad!r}, "weights": [1, 1]}}'
                                            .replace("'", '"'))  # fmt: skip
@@ -160,3 +160,20 @@ def test_models_compute_the_features_they_were_trained_on(tmp_path: Path) -> Non
     assert acts["e:1:0"] is Action.KEEP and acts["e:2:0"] is Action.DROP
     with pytest.raises(ValueError, match="unknown feature"):
         item_features(ITEMS, GOAL, 20, names=("nope",))
+
+
+def test_content_words_can_keep_three_letter_words() -> None:
+    text = "You see the key and a box. Are you not done?"
+    assert content_words(text) == ["done"]  # default: 4+ letters
+    assert content_words("The lantern and the key.", min_len=3) == ["lantern", "key"]
+    assert content_words(text, min_len=3) == ["key", "box", "done"]  # function words dropped
+
+
+def test_idf3_overlap_counts_three_letter_goal_objects() -> None:
+    """Targets named "key" or "map" never counted as goal words at 4+ letters."""
+    items = [_item(1, "The key is in the attic."), _item(2, "A bird sings outside.")]
+    goal = "Collect these objects: key, lantern. You can act now."
+    names = ("goal_overlap_idf", "goal_overlap_idf3")
+    (idf4, idf3), (bird4, bird3) = item_features(items, goal, budget=100, names=names)
+    assert idf4 == 0.0 and idf3 == pytest.approx(math.log1p(math.log(3 / 2)))
+    assert bird4 == bird3 == 0.0
