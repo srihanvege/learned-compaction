@@ -99,6 +99,44 @@ move, and the held-out row is unchanged (25.0% success and clean success, reward
 0 violations). The old model is kept as `runs/models/features-mock-v3-dup.json` and its
 cell under `superseded/features-v3-dup-b2048`.
 
+## Where the labels put their signal (2026-12-22)
+
+On held-out tasks, features v3 keeps every rule (0 of 48 dropped). What it loses is
+location facts: it dropped 32 of the 64 that were a target's final placement. Every
+unclean episode lost at least one. So why didn't the labels teach it to keep them?
+`scripts/label_breakdown.py configs/train/features_mock.yaml` groups the training DROP
+labels by what the item is (oracle-side diagnostic, written to
+`<label_dir>/breakdown.md`). "needed"/"used"/"stale" is the oracle state at the
+labeled event:
+
+| category | labels | share | labeled needed | share of needed | mean value |
+|---|---|---|---|---|---|
+| actor_turn | 1024 | 51.2% | 26 | 28.9% | +0.026 |
+| distractor:unneeded | 851 | 42.6% | 38 | 42.2% | +0.022 |
+| rule:needed | 29 | 1.5% | 13 | 14.4% | -0.448 |
+| move:needed | 14 | 0.7% | 9 | 10.0% | -0.482 |
+| loc:needed | 5 | 0.3% | 0 | 0.0% | +0.000 |
+| loc/move:stale | 60 | 3.0% | 0 | 0.0% | +0.020 |
+| trap, used, other | 16 | 0.8% | 4 | 4.4% | |
+
+Three problems, in order of size:
+
+1. **Most "needed" labels are noise.** 71% sit on actor turns and distractors. With
+   K=4 one changed rollout moves a value by 0.25, so the 0.05 margin calls an item
+   needed whenever one rollout of four went worse. Dropping any item changes the
+   token count, which shifts every later recursive_summary decision. Raising the
+   margin to 0.3 leaves 33 positives, 58% of them live rules and moves; at 0.7, 24
+   positives, 75%.
+2. **The facts that matter are rarely sampled.** Live rules and final locations are
+   2.4% of the labels: the 5 sampled items per event are uniform over ~100.
+3. **The logging policy hides the value of location facts.** Under recursive_summary
+   the rules are the oldest summaries, so it drops them later, and the actor then
+   heads for the trap copy ("Another X is in the R", mentioned last). In those
+   continuations the real location stops mattering: dropping a target's final
+   location had value exactly 0 in all 5 cases. The labels say what matters *under
+   the logging policy*, and recursive_summary loses rules, but the policy being
+   trained keeps them.
+
 ## Cheap next steps (all CPU, within T5.1)
 
 1. ~~A lexical "rule" feature~~ (done, see the update above).

@@ -15,6 +15,10 @@ already used before the fork cannot be needed by the continuation.
 Items without an oracle label (actor turns, tool results) are left out. Summaries
 and stubs take the label of their source item. This module reads oracle fields by
 design; it is evaluation, not a compactor.
+
+``label_breakdown`` groups DROP labels by what the item is (its source fact's kind
+and oracle state at the event), to see where the signal lands: on the facts the
+task needs, or on noise (docs/t5_1_features_results.md).
 """
 
 from __future__ import annotations
@@ -24,10 +28,10 @@ import statistics
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 
-from lcomp.core.types import Action, EpisodeLog
+from lcomp.core.types import Action, ContextItem, EpisodeLog
 from lcomp.credit.counterfactual import CounterfactualLabel, ReturnWeights
 from lcomp.credit.hindsight import hindsight_labels
-from lcomp.eval.metrics import item_oracles
+from lcomp.eval.metrics import episode_items, item_oracles
 from lcomp.memory.context_manager import source_id
 
 
@@ -140,3 +144,71 @@ def oracle_agreement(
         n_positive=sum(cf_truth),
         mean_value_std=statistics.fmean(finite) if finite else math.nan,
     )
+
+
+# --------------------------------------------------------------------------- breakdown
+
+
+def label_category(item: ContextItem, step: int) -> str:
+    """``<fact kind>:<state>`` for an oracle-labeled item, else the item kind.
+
+    Fact kind is the prefix of the first fact id (``rule``, ``loc``, ``move``, ...),
+    or the item kind if there is none. State at ``step``: ``needed`` (needed at or
+    after it, or when unknown), ``used`` (needed only before it), ``stale``
+    (superseded by a later fact), ``unneeded``.
+    """
+    o = item.oracle
+    if o is None:
+        return item.kind.value
+    kind = o.fact_ids[0].split(":", 1)[0] if o.fact_ids else item.kind.value
+    if o.needed_later:
+        live = o.needed_at_step is None or o.needed_at_step >= step
+        state = "needed" if live else "used"
+    else:
+        state = "stale" if o.superseded else "unneeded"
+    return f"{kind}:{state}"
+
+
+@dataclass(frozen=True)
+class CategoryStats:
+    category: str
+    n: int  # DROP labels
+    n_needed: int  # labeled needed: value(i, DROP) < -margin
+    mean_value: float
+    min_value: float
+
+
+def label_breakdown(
+    logs: Sequence[EpisodeLog],
+    labels: Sequence[CounterfactualLabel],
+    weights: ReturnWeights,
+    margin: float,
+) -> list[CategoryStats]:
+    """DROP labels grouped by ``label_category`` of their source item, by name."""
+    items = {log.episode_id: {i.item_id: i for i in episode_items(log)} for log in logs}
+    values: dict[str, list[float]] = {}
+    for lab in labels:
+        if lab.action is not Action.DROP:
+            continue
+        item = items[lab.episode_id][source_id(lab.item_id)]
+        values.setdefault(label_category(item, lab.step), []).append(lab.value(weights))
+    return [
+        CategoryStats(cat, len(vs), sum(v < -margin for v in vs), statistics.fmean(vs), min(vs))
+        for cat, vs in sorted(values.items())
+    ]
+
+
+def breakdown_table(stats: Sequence[CategoryStats]) -> str:
+    total = sum(s.n for s in stats)
+    needed = sum(s.n_needed for s in stats)
+    lines = [
+        "| category | labels | share | labeled needed | share of needed | mean value | min |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for s in stats:
+        lines.append(
+            f"| {s.category} | {s.n} | {100 * s.n / total:.1f}% | {s.n_needed} "
+            f"| {100 * s.n_needed / needed if needed else 0.0:.1f}% "
+            f"| {s.mean_value:+.3f} | {s.min_value:+.2f} |"
+        )
+    return "\n".join(lines) + "\n"

@@ -25,7 +25,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from lcomp.core.tokens import RegexTokenizer
-from lcomp.core.types import EpisodeLog, OracleInfo
+from lcomp.core.types import ContextItem, EpisodeLog, OracleInfo
 from lcomp.memory.context_manager import ContextManager, source_id
 from lcomp.runner.episode import (
     add_actor_turn,
@@ -35,11 +35,11 @@ from lcomp.runner.episode import (
 )
 
 
-def item_oracles(log: EpisodeLog) -> dict[str, OracleInfo | None]:
-    """Oracle label of every item the episode created, by item id.
+def episode_items(log: EpisodeLog) -> list[ContextItem]:
+    """Every item the episode created, uncompacted, in creation order.
 
-    Rebuilds the uncompacted item sequence with the live loop's own helpers, so ids
-    match the log exactly. Token counts are irrelevant here, hence any tokenizer.
+    Rebuilds the item sequence with the live loop's own helpers, so ids match the
+    log exactly. Token counts are irrelevant here, hence any tokenizer.
     """
     cm = ContextManager(log.episode_id, budget=1 << 62, tokenizer=RegexTokenizer())
     add_initial_items(cm, log.system_prompt, log.goal, log.initial_observation)
@@ -49,7 +49,12 @@ def item_oracles(log: EpisodeLog) -> dict[str, OracleInfo | None]:
             add_recall_result(cm, [], s.step)
         else:
             add_observation(cm, s.observation, s.step)
-    return {item.item_id: item.oracle for item in cm.items()}
+    return list(cm.items())
+
+
+def item_oracles(log: EpisodeLog) -> dict[str, OracleInfo | None]:
+    """Oracle label of every item the episode created, by item id."""
+    return {item.item_id: item.oracle for item in episode_items(log)}
 
 
 @dataclass(frozen=True)
