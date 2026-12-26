@@ -1,0 +1,26 @@
+# The pinned features v4 model: features_mock.yaml with v4's columns (the plain
+# goal-overlap count), named here so a change of default features cannot change it.
+# configs/synthetic_m2_features_v4_2k.yaml runs episodes under this model.
+# Needs: scripts/label.py configs/labeling/mock_recursive_summary_2k_train.yaml
+# Run: uv run python scripts/train_features.py configs/train/features_mock_v4.yaml
+name: features-mock-v4
+label_dirs:
+  - runs/2026-12-20-synthetic-m2-recursive-summary-2k/labels/mock-rs-2k-train
+out_path: runs/models/features-mock-v4.json
+lambda_tokens: 0.1
+margin: 0.3
+features:
+  - kind_goal
+  - kind_observation
+  - kind_actor_turn
+  - kind_tool_result
+  - kind_summary
+  - kind_archive_stub
+  - age
+  - log_tokens
+  - position
+  - times_referenced
+  - goal_overlap
+  - rule_like
+  - pressure
+  - bias

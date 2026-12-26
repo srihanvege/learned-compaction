@@ -3,7 +3,8 @@
     uv run python scripts/run_episodes.py configs/synthetic_oracle.yaml --episodes 50
     uv run python scripts/run_episodes.py configs/synthetic_full.yaml --episodes 50 --repeats 3
 
-Writes runs/<YYYY-MM-DD>-<name>/{config.yaml, logs/episodes.jsonl} and prints a
+Writes runs/<YYYY-MM-DD>-<name>/{config.yaml, logs/episodes.jsonl}, or the same files
+under --out (labeling and training configs name fixed run directories), and prints a
 one-line summary. Every hyperparameter comes from the config (CLAUDE.md rule 7).
 """
 
@@ -27,12 +28,11 @@ def main() -> None:
         "--repeats", type=int, default=1, help="runs per task, each with fresh actor samples"
     )
     p.add_argument("--runs-dir", type=Path, default=Path("runs"))
+    p.add_argument("--out", type=Path, help="run directory; default <runs-dir>/<date>-<name>")
     args = p.parse_args()
 
     cfg = load_config(args.config)
-    run_dir = args.runs_dir / f"{dt.date.today().isoformat()}-{cfg.name}"
-    run_dir.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(args.config, run_dir / "config.yaml")
+    run_dir = args.out or args.runs_dir / f"{dt.date.today().isoformat()}-{cfg.name}"
 
     runtime = build_runtime(cfg)  # load models once
     logs = [
@@ -41,6 +41,7 @@ def main() -> None:
         for r in range(args.repeats)
     ]
     write_episode_logs(run_dir / "logs" / "episodes.jsonl", logs)
+    shutil.copyfile(args.config, run_dir / "config.yaml")
 
     n = len(logs)
     success = sum(bool(log.outcome and log.outcome.success) for log in logs) / n
