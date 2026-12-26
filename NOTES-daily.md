@@ -200,3 +200,66 @@ because the metric decides what "better" means. T5.2 is blocked on PyTorch.
   `uv run python scripts/make_figures.py runs/<run>`.
 - **Disk: 198 MB free.** Avoid relabeling or new sweeps until the user frees space.
 
+## 2026-12-22
+
+**The daily run did no project work.** It started at 01:16. `git pull --ff-only`
+timed out reaching github.com, and then the disk filled (ENOSPC), so it could not write
+this file either. Its log is `~/Library/Logs/lcomp-daily/2026-12-22.log`. The
+interactive session recorded it here.
+
+### 2026-12-22 (interactive session)
+
+Commits, in order (T5.1 unless noted):
+- Refuse episodes labeled twice. `features_mock.yaml` listed the dry run's labels
+  beside the 100-episode run's, which contain them, so 400 DROP examples were counted
+  twice. Retrained on the 1,999 unique ones: held-out results unchanged.
+- Label breakdown by item category (`scripts/label_breakdown.py`).
+- Paired task-level comparison (`scripts/compare_cells.py`).
+- Margin 0.3 (v4): one changed rollout of K=4 moves a value by 0.25.
+- Models name their own features; idf-weighted goal overlap.
+- Validation tasks (`configs/sweeps/t5_1_val_mock.yaml`, master_seed 2); idf overlap is
+  the default (v5).
+- 3-letter goal words (v6).
+- T2.4: a resumed sweep refuses stage logs from another config.
+- This entry, the corrected budget paragraph, and the configs for on-policy labels.
+
+**Result (mock actor, 2k):** features v6 has 100% clean success on 25 validation tasks
+and 93.8% on the 16 held-out tasks. recursive_summary has 16% and 19%, with raw success
+of 76% and 81%. On validation, v6 minus recursive_summary is +24 pts on success [+8, +40]
+and +84 pts on clean success, using 17.7k fewer tokens/ep. Details:
+`docs/t5_1_features_results.md`.
+
+**Open questions for you:**
+1. **The T5.2 bar, and the budgets.** At 2k, lexical features match the oracle. On
+   validation, v6 scores 68% at 1.5k, 12% at 1k and 4% at 768, while the oracle stays
+   at 100%. That is where an LM policy could show its value, and the M2 grid
+   (2k/4k/8k) misses it. Suggestion: add 1k and 1.5k to the T5 grids, and have T5.2
+   beat features v6 as well as recursive_summary. The ROADMAP names only
+   recursive_summary.
+2. The go/no-go metric (success vs clean success vs reward) matters less now: v6 beats
+   recursive_summary on all three at 2k on validation.
+3. Still open: the label logging policy (the on-policy experiment below should
+   inform it), log size (schema v3 or gzip), PyTorch for T5.2, the failure half of
+   hindsight labels, and λ₂ units.
+
+**Next (CPU, only with disk to spare):**
+1. Rerun `scripts/label.py configs/labeling/mock_features_v4_2k_train.yaml` (~1 h of
+   CPU, ~5 MB written). Then run `scripts/label_breakdown.py
+   configs/train/features_mock_onpolicy.yaml`, train that config, and score it on the
+   validation tasks. The first run computed all 4,000 labels and then lost them: the
+   disk filled at the final write.
+2. Make `run_label_job` write labels per episode and resume from a partial file, so a
+   failure no longer loses the whole job.
+3. Rerun the budget table as a sweep (budgets [768, 1024, 1536, 2048], ~500 MB). Then
+   try labels at 1k.
+
+**Concerns:**
+- **Disk: 149 MB free at the end.** Free space fell from 1.4 GB to 149 MB in about an
+  hour. This project wrote ~250 MB in that time, so something else on the Mac is
+  filling the disk. `runs/` is 980 MB. Nothing was deleted.
+- **The daily runner's sign-in expires between 2026-12-27 and 2026-12-30** (warning in
+  today's log). Run `claude auth login` before then, or set up `claude setup-token`,
+  or the daily runs stop.
+- Held-out tasks: one held-out episode was inspected while finding the "message" bug.
+  From now on, use the validation tasks for choices.
+

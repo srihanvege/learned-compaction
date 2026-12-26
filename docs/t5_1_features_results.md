@@ -247,17 +247,35 @@ Paired, v6 minus recursive_summary, 95% CI over tasks:
 | total tokens/ep | -17,670 [-20,551, -15,084] | -13,899 [-18,649, -9,231] |
 
 - **v6 beats recursive_summary at 2k on every metric on validation, raw success
-  included, at ~6% less total compute** (no summarizer calls). On the held-out tasks
+  included, at ~6% less total compute** (no summarizer calls). The margin is wide at
+  2k but closes at 4k, where both solve everything (budget table below). On the held-out tasks
   the raw-success interval includes 0. Clean success and reward exclude it on both.
 - **The one held-out failure** (synthetic-00034) dropped the final move fact for the
   locket, a 6-letter name, so it is not the 3-letter issue. It is reported, not tuned.
-- **What this says about the env.** Once two lexical bugs were fixed, a 14-weight
-  logistic model on hand features reaches the oracle on validation. At 2k, the
-  synthetic env's difficulty is mostly lexical: keep "never" rules and facts naming a
-  target, drop the rest. The LM policy (T5.2) has this bar to clear. If the env is to
-  separate them, it needs what lexical features cannot see: stale facts that name a
-  target (move chains, where only the last fact counts), smaller budgets, or rules
-  without a keyword. That is a design question for the user (NOTES-daily.md).
+- **What this says about the env: easy at 2k, not below.** Exploratory, on the same
+  25 validation tasks, in memory (no logs kept), v6 trained at 2k only:
+
+  | budget | v6 clean success | recursive_summary clean (raw) | oracle |
+  |---|---|---|---|
+  | 768 | 4% | 0% (0%) | 100% |
+  | 1,024 | 12% | 0% (4%) | 100% |
+  | 1,536 | 68% | 0% (56%) | 100% |
+  | 2,048 | 100% | 16% (76%) | 100% |
+  | 4,096 | 100% | 100% (100%) | 100% |
+
+  At 2k a 14-weight logistic model on lexical features matches the oracle: keep
+  "never" rules and facts that name a target, drop the rest. Below 1.5k the oracle
+  still solves every task with ~7 kept items, and v6 falls to 4-12%. At 1k, at the
+  first action step v6 still holds all 3 rules, but only 1.2 of the 4 final location
+  facts. The rest of the space goes to 8.9 recent distractors and 2.3 trap copies
+  per episode (only 0.8 stale facts). The recency weight learned at 2k outranks goal
+  overlap when space is tight. Trap copies ("Another key is in the vault") name a
+  target, so lexical overlap cannot tell them from real locations. So the env does
+  separate policies, at 1-1.5k. That is where the LM policy (T5.2) can show its
+  value, and the M2 grid (2k/4k/8k) misses it. Before
+  quoting these numbers, rerun them as a sweep (budgets [768, 1024, 1536, 2048]; its
+  FIFO filter then runs at 768, so the task set changes). Also, v6 never saw labels
+  from a budget below 2k.
 - Fit note: `fit_logistic` does not fully converge along bias versus pressure
   (pressure is constant within an event), so column order shifts those two weights by
   up to 0.7. It cannot change a ranking within an event; predictions move by <0.03.
@@ -275,3 +293,10 @@ Paired, v6 minus recursive_summary, 95% CI over tasks:
    tasks, label those logs, and retrain on both. In its continuations the rules
    survive, so a dropped location fact should cost something. Whether the label
    logging policy should change for good is the open question in NOTES-daily.md.
+   Status 2026-12-22: the episodes exist (`configs/synthetic_m2_features_v4_2k.yaml`,
+   100 episodes, 46 MB). The label job (`configs/labeling/mock_features_v4_2k_train.yaml`,
+   ~1 h of CPU) computed all 4,000 labels, then died writing them: the disk was
+   full. Rerun it, then `scripts/label_breakdown.py` and
+   `configs/train/features_mock_onpolicy.yaml`, choosing on the validation tasks.
+5. Labels and evaluation below 2k (see the budget table): v6's recency weight was
+   learned at 2k.

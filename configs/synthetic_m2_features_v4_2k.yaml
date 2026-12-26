@@ -1,0 +1,32 @@
+# T5.1 step 4: episodes under the policy being trained, to label on-policy
+# (docs/t5_1_features_results.md, problem 3). Same tasks as the recursive_summary
+# training run (master_seed 0). The model is a pinned copy of features v4, so
+# retraining features-mock.json does not change the policy these logs came from.
+# Needs: runs/models/features-mock-v4.json (scripts/train_features.py
+#        configs/train/features_mock.yaml at margin 0.3, copied)
+# Run: uv run python scripts/run_episodes.py configs/synthetic_m2_features_v4_2k.yaml --episodes 100
+name: synthetic-m2-features-v4-2k
+master_seed: 0
+budget: 2048
+max_steps: 180
+tokenizer:
+  kind: regex
+env:
+  n_rooms: 12
+  n_targets: 4
+  n_decoys: 6
+  n_distractors: 120
+  n_fact_updates: 6
+  n_constraints: 3
+  constraint_delay: 40
+  message_detail: 4
+  horizon: 154
+actor:
+  kind: mock
+memory:
+  summarizer:
+    kind: truncate
+    max_tokens: 16
+compactor:
+  kind: features
+  model: runs/models/features-mock-v4.json

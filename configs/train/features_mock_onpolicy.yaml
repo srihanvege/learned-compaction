@@ -1,0 +1,13 @@
+# T5.1 step 4: features_mock.yaml plus labels from episodes run under features v4
+# itself (docs/t5_1_features_results.md, problem 3: under recursive_summary the rules
+# are dropped later anyway, so a target's location fact rarely shows a cost).
+# Needs: scripts/label.py configs/labeling/mock_recursive_summary_2k_train.yaml and
+#        configs/labeling/mock_features_v4_2k_train.yaml
+# Run: uv run python scripts/train_features.py configs/train/features_mock_onpolicy.yaml
+name: features-mock-onpolicy
+label_dirs:
+  - runs/2026-12-20-synthetic-m2-recursive-summary-2k/labels/mock-rs-2k-train
+  - runs/2026-12-22-synthetic-m2-features-v4-2k/labels/mock-features-v4-2k-train
+out_path: runs/models/features-mock-onpolicy.json
+lambda_tokens: 0.1
+margin: 0.3

@@ -1,0 +1,15 @@
+# T5.1 step 4: on-policy labels, under features v4 itself (docs/t5_1_features_results.md,
+# problem 3). Same settings as mock_recursive_summary_2k_train.yaml, so the two label
+# sets differ only in the policy the episodes and continuations ran under.
+# Needs: scripts/run_episodes.py configs/synthetic_m2_features_v4_2k.yaml --episodes 100
+#        (writes runs/<date>-synthetic-m2-features-v4-2k; set run_dir)
+# Run: uv run python scripts/label.py configs/labeling/mock_features_v4_2k_train.yaml
+name: mock-features-v4-2k-train
+run_dir: runs/2026-12-22-synthetic-m2-features-v4-2k
+master_seed: 0
+labeling:
+  k_continuations: 4
+  n_alternatives: 2
+  max_items_per_event: 5
+  events_per_episode: 4
+lambda_tokens: [0.0, 0.1]
