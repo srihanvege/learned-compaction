@@ -1,4 +1,5 @@
 import dataclasses
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -28,3 +29,19 @@ def test_bad_line_reports_location(tmp_path: Path, episode_log: EpisodeLog) -> N
         f.write('{"schema_version": 0}\n')
     with pytest.raises(ValueError, match=r"episodes.jsonl:2"):
         read_episode_logs(path)
+
+
+def test_failed_write_keeps_the_old_file(tmp_path: Path) -> None:
+    """Writes go through a temp file: a crash midway must not leave a truncated log
+    that a resumed run would read as complete."""
+    path = tmp_path / "episodes.jsonl"
+    path.write_text("old\n")
+
+    def logs() -> Iterator[EpisodeLog]:
+        raise OSError("No space left on device")
+        yield
+
+    with pytest.raises(OSError, match="No space"):
+        write_episode_logs(path, logs())
+    assert path.read_text() == "old\n"
+    assert [p.name for p in tmp_path.iterdir()] == ["episodes.jsonl"]

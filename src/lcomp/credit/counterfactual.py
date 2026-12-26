@@ -161,6 +161,25 @@ def sample_flips(
     return flips
 
 
+LabelKey = tuple[int, int, str, Action, Action]  # event, step, item, logged, flipped-to
+
+
+def label_key(lab: CounterfactualLabel) -> LabelKey:
+    return (lab.event_index, lab.step, lab.item_id, lab.logged_action, lab.action)
+
+
+def planned_labels(log: EpisodeLog, cfg: LabelingConfig, master_seed: int) -> list[LabelKey]:
+    """The labels ``label_episode`` would produce, in its order, without running
+    anything. Tells a finished episode from an interrupted or a stale one."""
+    plan: list[LabelKey] = []
+    for k in select_events(log, cfg, master_seed):
+        ev = log.compaction_events[k]
+        logged = {d.item_id: d.action for d in ev.decisions}
+        for f in sample_flips(log, k, cfg, master_seed):
+            plan.append((k, ev.step, f.item_id, logged[f.item_id], f.action))
+    return plan
+
+
 # --------------------------------------------------------------------------- job
 
 

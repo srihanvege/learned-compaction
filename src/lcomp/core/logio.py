@@ -2,10 +2,33 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
+from typing import TextIO
 
 from lcomp.core.types import EpisodeLog, episode_log_from_json, episode_log_to_json
+
+
+@contextmanager
+def _atomic(path: Path) -> Iterator[TextIO]:
+    """Write to a temp file beside ``path``, then rename it into place. Finished files
+    are reused by resumed jobs, so a write cut short (a full disk) must not leave a
+    truncated file under the final name."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        with tmp.open("w", encoding="utf-8") as f:
+            yield f
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+
+
+def write_text_atomic(path: Path, text: str) -> None:
+    with _atomic(path) as f:
+        f.write(text)
 
 
 def append_episode_log(path: Path, log: EpisodeLog) -> None:
@@ -15,9 +38,8 @@ def append_episode_log(path: Path, log: EpisodeLog) -> None:
 
 
 def write_episode_logs(path: Path, logs: Iterable[EpisodeLog]) -> None:
-    """Write ``logs`` to ``path``, replacing any existing file."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as f:
+    """Write ``logs`` to ``path``, replacing any existing file in one step."""
+    with _atomic(path) as f:
         for log in logs:
             f.write(episode_log_to_json(log) + "\n")
 
