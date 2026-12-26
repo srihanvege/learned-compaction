@@ -4,7 +4,7 @@ Layout under the sweep's run directory::
 
     filter/{full,fifo}/{config.yaml, logs/episodes.jsonl, logs/timings.jsonl}
     filter/report.json          # filter summary and the kept task indices
-    cells/<kind>-b<budget>/{config.yaml, logs/episodes.jsonl, logs/timings.jsonl}
+    cells/<name>-b<budget>/{config.yaml, logs/episodes.jsonl, logs/timings.jsonl}
 
 Every config here shares the base's ``master_seed``, so task index ``i`` is the
 same env seed in the filter runs and in every cell (``build.episode_seed``).
@@ -30,7 +30,7 @@ from lcomp.runner.build import Runtime, build_runtime, episode_seed, run_configu
 
 @dataclass(frozen=True)
 class Cell:
-    compactor: str  # compactor kind, the row label in results tables
+    compactor: str  # display name (label or kind), the row label in results tables
     budget: int
     config: ExperimentConfig
 
@@ -62,8 +62,8 @@ def cells(sweep: SweepConfig) -> list[Cell]:
     out = []
     for comp in sweep.compactors:
         for budget in sweep.budgets:
-            cfg = _variant(sweep, f"{comp.kind}-b{budget}", comp, budget)
-            out.append(Cell(comp.kind, budget, cfg))
+            cfg = _variant(sweep, f"{comp.display_name}-b{budget}", comp, budget)
+            out.append(Cell(comp.display_name, budget, cfg))
     return out
 
 

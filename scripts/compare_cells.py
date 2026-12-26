@@ -19,8 +19,8 @@ from lcomp.eval.compare import compare_cells, paired_table
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("run_dir", type=Path)
-    p.add_argument("a", help="compactor kind, e.g. features")
-    p.add_argument("b", help="compactor kind to subtract, e.g. recursive_summary")
+    p.add_argument("a", help="compactor name (label or kind), e.g. features")
+    p.add_argument("b", help="compactor to subtract, e.g. recursive_summary")
     p.add_argument("--budget", type=int, help="needed when the sweep has several budgets")
     args = p.parse_args()
     sweep = load_sweep(args.run_dir / "sweep.yaml")

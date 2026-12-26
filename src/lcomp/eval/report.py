@@ -1,6 +1,6 @@
 """Results tables for a sweep directory (ROADMAP T2.4 M2 table), from logs only.
 
-Reads ``cells/<kind>-b<budget>/`` under a sweep run directory (layout in
+Reads ``cells/<name>-b<budget>/`` under a sweep run directory (layout in
 ``lcomp.runner.sweep``) and renders one markdown table: a row per compactor and
 budget with success, clean success, reward, violation rate, context, compute,
 fallback, and wall time.
@@ -46,10 +46,10 @@ def load_cell(cell_dir: Path, eval_cfg: EvalConfig | None = None) -> CellResult:
     success_ci = tokens_ci = clean_ci = reward_ci = None
     if eval_cfg is not None:
         tasks = [(e.env_id, e.seed) for e in episodes]
-        kind, budget = cfg.compactor.kind, cfg.budget
+        name, budget = cfg.compactor.display_name, cfg.budget
 
         def ci(values: list[float], what: str) -> Interval:
-            seed = derive_seed(cfg.master_seed, eval_cfg.seed_tag, kind, budget, what)
+            seed = derive_seed(cfg.master_seed, eval_cfg.seed_tag, name, budget, what)
             groups = group_by_task(values, tasks)
             return bootstrap_mean(groups, eval_cfg.n_bootstrap, eval_cfg.confidence, seed)
 
@@ -58,7 +58,7 @@ def load_cell(cell_dir: Path, eval_cfg: EvalConfig | None = None) -> CellResult:
         clean_ci = ci([float(e.clean_success) for e in episodes], "clean_success")
         reward_ci = ci([e.reward for e in episodes], "reward")
     return CellResult(
-        cfg.compactor.kind,
+        cfg.compactor.display_name,
         cfg.budget,
         aggregate(episodes),
         seconds,
@@ -171,7 +171,7 @@ def cost_table(sweep_dir: Path, labeling: LabelingConfig) -> str:
         est = estimate_labeling(logs, labeling, seconds)
         sec_ep = statistics.fmean(seconds.values()) if seconds else None
         row = (
-            cfg.compactor.kind,
+            cfg.compactor.display_name,
             str(cfg.budget),
             _num(sec_ep, 2),
             _num(statistics.fmean(log.ledger.total_tokens for log in logs)),

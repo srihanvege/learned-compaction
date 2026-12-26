@@ -25,6 +25,11 @@ COLORS = {
 _FALLBACK = "#7f7f7f"
 
 
+def budget_label(budget: int) -> str:
+    """``2048`` -> ``2k``, ``1536`` -> ``1.5k``, ``768`` -> ``768``."""
+    return f"{budget / 1024:.3g}k" if budget >= 1024 else str(budget)
+
+
 def _err(p: ParetoPoint, attr: str) -> tuple[float, float]:
     iv = p.compute_ci if attr == "compute" else p.success_ci
     value = getattr(p, attr)
@@ -50,7 +55,7 @@ def plot_pareto(points: Sequence[ParetoPoint], path: Path, title: str) -> Path:
             color=COLORS.get(name, _FALLBACK),
         )  # fmt: skip
         for p in pts:
-            ax.annotate(f"{p.budget // 1024}k" if p.budget >= 1024 else str(p.budget),
+            ax.annotate(budget_label(p.budget),
                         (p.compute, p.success), textcoords="offset points", xytext=(4, 4),
                         fontsize=7)  # fmt: skip
     front = frontier(points)

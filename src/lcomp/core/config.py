@@ -146,11 +146,15 @@ class CompactorConfig(_Strict):
     the budget, so they do not fire again on the very next step (MemGPT-style
     eviction uses ~0.5). ``recursive_summary`` plans with the summarizer's
     ``max_tokens`` cap as the size of a summary.
+
+    ``label`` names the compactor in sweep cells and tables, so one sweep can hold
+    two of a kind (e.g. two ``features`` models). Cosmetic: excluded from config_hash.
     """
 
     kind: Literal[
         "full", "fifo", "oracle", "recursive_summary", "memgpt_paging", "prompted", "features"
     ] = "full"
+    label: str | None = Field(default=None, pattern=r"^[a-z0-9_]+$")  # None: the kind
     target_fraction: float = Field(default=1.0, gt=0.0, le=1.0)
     # prompted: a small LM served by vLLM, decoding greedily (HF name or path).
     # features: path to the fitted LogisticModel JSON (scripts/train_features.py).
@@ -159,6 +163,10 @@ class CompactorConfig(_Strict):
     max_tokens: int = Field(default=256, gt=0)  # output cap per decision call
     item_max_tokens: int = Field(default=64, gt=0)  # item text shown in the prompt
     gpu_memory_utilization: float = Field(default=0.15, gt=0.0, le=1.0)
+
+    @property
+    def display_name(self) -> str:
+        return self.label or self.kind
 
     @model_validator(mode="after")
     def _prompted_needs_model(self) -> CompactorConfig:
@@ -322,15 +330,15 @@ class SweepConfig(_Strict):
             raise ValueError("budgets must be positive, unique, and ascending")
         if self.full_budget < self.budgets[-1]:
             raise ValueError("full_budget must be at least the largest budget")
-        kinds = [c.kind for c in self.compactors]
-        if len(set(kinds)) != len(kinds):
-            raise ValueError("each compactor kind may appear once per sweep")
+        names = [c.display_name for c in self.compactors]
+        if len(set(names)) != len(names):
+            raise ValueError("each compactor needs its own name: set label to repeat a kind")
         if self.n_tasks > self.n_candidates:
             raise ValueError("n_tasks cannot exceed n_candidates")
         return self
 
 
-_HASH_EXCLUDE = {"name"}
+_HASH_EXCLUDE = {"name": True, "compactor": {"label": True}}  # cosmetic fields
 
 
 def config_hash(config: BaseModel) -> str:
