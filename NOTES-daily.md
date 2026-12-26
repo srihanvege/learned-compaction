@@ -263,3 +263,40 @@ and +84 pts on clean success, using 17.7k fewer tokens/ep. Details:
 - Held-out tasks: one held-out episode was inspected while finding the "message" bug.
   From now on, use the validation tasks for choices.
 
+
+## 2026-12-24
+
+**The daily run stopped at step 1 and did no project work.** The working tree is dirty.
+Five files are staged but were never committed:
+`NOTES-daily.md` (the 2026-12-22 entry), `configs/labeling/mock_features_v4_2k_train.yaml`,
+`configs/synthetic_m2_features_v4_2k.yaml`, `configs/train/features_mock_onpolicy.yaml`,
+and `docs/t5_1_features_results.md`. The 2026-12-22 entry lists "this entry ... and the
+configs for on-policy labels" as a commit, but HEAD is still `d1c8267` (T2.4). That
+commit most likely failed when the disk filled. I did not pull, commit, or push, and I
+left the staged changes as they were. This note is unstaged, on top of them.
+
+**To unblock:** review the staged files and commit them (for example,
+`T5.1: on-policy label configs; 2026-12-22 notes`), then push. The next daily run will
+then pull and continue with the "Next" list from 2026-12-22.
+
+**Disk:** 6.6 GB free now, up from 149 MB on 2026-12-22. That is enough for the on-policy
+relabel (~5 MB) and the budget sweep (~500 MB).
+
+**Reminder:** the daily runner's sign-in expires between 2026-12-27 and 2026-12-30. Run
+`claude auth login` or `claude setup-token` before then.
+
+## 2026-12-26
+
+**The daily run stopped at step 1 again and did no project work.** The tree is in the
+same state as on 2026-12-24: the five staged files from 2026-12-22 are still uncommitted,
+HEAD is still `d1c8267`, and the 2026-12-24 note is unstaged on top of them. I did not
+pull, commit, or push. This entry is unstaged too.
+
+**To unblock:** see the 2026-12-24 entry. Commit the staged files, then commit this
+file, then push.
+
+**Disk:** 7.2 GB free.
+
+**Reminder, now urgent:** the daily runner's sign-in expires between 2026-12-27 and
+2026-12-30. Run `claude auth login` or `claude setup-token`, or later runs will fail
+before they can write here.
