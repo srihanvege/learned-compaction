@@ -44,5 +44,8 @@ uv run python scripts/run_sweep.py configs/sweeps/t5_1_val_mock.yaml --out runs/
 uv run python scripts/make_figures.py runs/t5-1-val-mock
 ```
 
+For a small real-model check on a laptop or a 6-8 GB GPU (Windows, macOS or Linux), see
+`docs/qwen_pilot.md`.
+
 GPU runs (Qwen3-8B via vLLM) need `uv pip install vllm` on the GPU machine. See
 `docs/m2_runbook.md` for the M2 sweep and its cost estimate.

@@ -1,0 +1,34 @@
+{
+ "feature_names": [
+  "kind_goal",
+  "kind_observation",
+  "kind_actor_turn",
+  "kind_tool_result",
+  "kind_summary",
+  "kind_archive_stub",
+  "age",
+  "log_tokens",
+  "position",
+  "times_referenced",
+  "goal_overlap_idf3",
+  "rule_like",
+  "pressure",
+  "bias"
+ ],
+ "weights": [
+  0.0,
+  0.7583807508241737,
+  -3.3834581234988796,
+  0.0,
+  1.2907114949560035,
+  0.0,
+  1.4794124884902817,
+  -0.25788325391336725,
+  3.5938226717943516,
+  0.03642274974540827,
+  0.6255517938521479,
+  3.060693245751471,
+  -1.369219986179724,
+  -2.3899967591195224
+ ]
+}

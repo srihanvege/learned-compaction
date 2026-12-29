@@ -1,0 +1,27 @@
+# Qwen3.5-9B (4-bit, Ollama) on the 16 T5.1 held-out games at 2k. Same games, budget,
+# regex token counts and truncating summarizer as the scripted-actor results in
+# docs/t5_1_features_results.md, so the actor is the only thing that changes.
+# Setup and caveats: docs/qwen_pilot.md
+# Run: uv run python scripts/run_ollama_pilot.py configs/pilots/qwen3_5_9b_2k.yaml
+name: qwen3.5-9b-2k
+sweep: configs/sweeps/t5_1_heldout_mock.yaml
+features_model: configs/pilots/features-mock-v6.json  # copy of runs/models/features-mock-v6.json
+tasks: [1, 4, 8, 9, 10, 13, 15, 17, 18, 21, 24, 27, 29, 30, 34, 38]  # kept by the T5.1 filter
+run: 1  # seeds for the model's sampling; run 0 is the Mac pilot of 2026-12-28
+out: runs/qwen3.5-9b-pilot-run1
+order: [[features, recursive_summary], [full], [oracle, fifo]]  # game by game within a group
+min_free_disk_gb: 3.0  # stop cleanly below this
+num_ctx: {budgeted: 4096, full: 12288}  # in the model's own tokens
+actor:
+  model: qwen3.5:9b
+  think: false
+  temperature: 0.7
+  top_p: 0.95
+  max_tokens: 128
+server:
+  port: 11500  # a private server, so your normal Ollama is left alone
+  env:
+    LLAMA_ARG_CACHE_RAM: "0"  # else it keeps ~140 MB per prompt, up to 8 GB
+    OLLAMA_NUM_PARALLEL: "1"
+    OLLAMA_MAX_LOADED_MODELS: "1"
+    OLLAMA_NOPRUNE: "1"
