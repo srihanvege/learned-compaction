@@ -19,6 +19,7 @@ from lcomp.compactors.heuristics import (
     MemGPTPagingCompactor,
     RecursiveSummaryCompactor,
 )
+from lcomp.compactors.keep_moves import KeepMovesCompactor
 from lcomp.compactors.prompted import PromptedCompactor
 from lcomp.core.tokens import RegexTokenizer
 from lcomp.core.types import ContextItem, ItemKind, OracleInfo
@@ -38,6 +39,7 @@ NON_ORACLE = [
     partial(MemGPTPagingCompactor, 0.5, 6),
     partial(PromptedCompactor, _EchoEngine(), RegexTokenizer(), 8),
     partial(FeatureCompactor, LogisticModel(tuple([0.1] * len(FEATURE_NAMES)))),
+    partial(KeepMovesCompactor, FifoCompactor()),
 ]
 
 

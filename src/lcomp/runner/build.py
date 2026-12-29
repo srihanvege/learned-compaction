@@ -185,17 +185,23 @@ def episode_id(config: ExperimentConfig, index: int, run: int = 0) -> str:
 
 
 def run_configured_episode(
-    config: ExperimentConfig, index: int, runtime: Runtime | None = None, run: int = 0
+    config: ExperimentConfig,
+    index: int,
+    runtime: Runtime | None = None,
+    run: int = 0,
+    compactor: Compactor | None = None,
 ) -> EpisodeLog:
     """Episode ``index`` of the experiment. Pass ``runtime`` to reuse a loaded model.
 
     ``run`` repeats task ``index`` (same env seed) with fresh actor sample seeds.
+    ``compactor`` replaces the configured one (e.g. wrapped in ``KeepMovesCompactor``);
+    ``config_hash`` does not see it, so give such runs their own directory.
     """
     rt = runtime or build_runtime(config)
     return run_episode(
         env=SyntheticEnv(config.env),
         actor=rt.actor,
-        compactor=configured_compactor(config, rt),
+        compactor=compactor or configured_compactor(config, rt),
         summarizer=rt.summarizer,
         tokenizer=rt.tokenizer,
         settings=episode_settings(config),

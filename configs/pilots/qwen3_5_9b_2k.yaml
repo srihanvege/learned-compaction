@@ -9,7 +9,8 @@ features_model: configs/pilots/features-mock-v6.json  # copy of runs/models/feat
 tasks: [1, 4, 8, 9, 10, 13, 15, 17, 18, 21, 24, 27, 29, 30, 34, 38]  # kept by the T5.1 filter
 run: 1  # seeds for the model's sampling; run 0 is the Mac pilot of 2026-12-28
 out: runs/qwen3.5-9b-pilot-run1
-order: [[features, recursive_summary], [full], [oracle, fifo]]  # game by game within a group
+# Game by game within a group. features_keepmoves may never delete the model's own moves.
+order: [[features, features_keepmoves, recursive_summary], [full], [oracle, fifo]]
 min_free_disk_gb: 3.0  # stop cleanly below this
 num_ctx: {budgeted: 4096, full: 12288}  # in the model's own tokens
 actor:

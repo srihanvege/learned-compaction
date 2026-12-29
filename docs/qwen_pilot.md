@@ -27,10 +27,11 @@ uv run python scripts/run_ollama_pilot.py configs/pilots/qwen3_5_9b_2k.yaml
 uv run python scripts/run_ollama_pilot.py configs/pilots/qwen3_5_9b_2k.yaml --scores
 ```
 
-The first command plays 80 games (16 games x 5 compactors): `features` against
-`recursive_summary` first, then full context, then `oracle` and `fifo`. Each game is saved
-when it finishes. Stop with Ctrl+C and rerun the same command to resume. The second command
-prints the table so far, from another window if you like.
+The first command plays 96 games (16 games x 6 settings): `features`, `features_keepmoves`
+and `recursive_summary` first, then full context, then `oracle` and `fifo`.
+`features_keepmoves` is `features` that may never delete the model's own moves. Each game is
+saved when it finishes. Stop with Ctrl+C and rerun the same command to resume. The second
+command prints the table so far, from another window if you like.
 
 It starts a private Ollama server on port 11500, so your normal Ollama is left alone. To see
 how much of the model fits on the GPU while it runs:

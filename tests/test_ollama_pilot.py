@@ -17,6 +17,8 @@ from lcomp.actor.ollama import OllamaConfig, OllamaEngine, ScriptedBriefingActor
 from lcomp.actor.vllm_actor import VLLMActor
 from lcomp.core.logio import read_episode_logs
 from lcomp.core.tokens import RegexTokenizer
+from lcomp.core.types import Action, ItemKind
+from lcomp.eval.metrics import episode_items
 
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "configs/pilots/qwen3_5_9b_2k.yaml"
@@ -127,7 +129,14 @@ def test_pilot_runs_scores_and_resumes(tmp_path: Path, monkeypatch: pytest.Monke
     mod.run_pilot(cfg, post=fake, log=lines.append)
 
     table = {r.compactor: r for r in mod.scores(cfg)}
-    assert list(table) == ["features", "recursive_summary", "full", "oracle", "fifo"]
+    assert list(table) == [
+        "features",
+        "features_keepmoves",
+        "recursive_summary",
+        "full",
+        "oracle",
+        "fifo",
+    ]
     assert all(r.games == 2 for r in table.values())
     assert table["oracle"].clean == 2 and table["full"].clean == 2 and table["fifo"].solved == 0
 
@@ -137,6 +146,18 @@ def test_pilot_runs_scores_and_resumes(tmp_path: Path, monkeypatch: pytest.Monke
     assert log.steps[0].actor_output.text == "Action: wait"
     trace = json.loads(path.with_suffix(".trace.json").read_text("utf-8"))
     assert len(trace) == len(log.steps) - 136
+
+    kept = read_episode_logs(tmp_path / "features_keepmoves-b2048" / "task004-r1.jsonl")[0]
+    for ep, may_drop in ((log, True), (kept, False)):
+        moves = {
+            i.item_id
+            for i in episode_items(ep)
+            if i.kind is ItemKind.ACTOR_TURN and i.text != "Action: wait"
+        }
+        dropped = {
+            d.item_id for e in ep.compaction_events for d in e.decisions if d.action is Action.DROP
+        }
+        assert bool(moves & dropped) is may_drop
 
     before = len(fake.bodies)
     path.unlink()

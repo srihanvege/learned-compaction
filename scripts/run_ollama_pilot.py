@@ -29,11 +29,12 @@ from pydantic import BaseModel, ConfigDict
 from lcomp.actor.mock import MockActor
 from lcomp.actor.ollama import OllamaConfig, OllamaEngine, Post, ScriptedBriefingActor, http_post
 from lcomp.actor.vllm_actor import VLLMActor
+from lcomp.compactors.keep_moves import SUFFIX, KeepMovesCompactor
 from lcomp.core.config import ExperimentConfig, load_sweep
 from lcomp.core.logio import read_episode_logs, write_episode_logs, write_text_atomic
 from lcomp.core.tokens import make_tokenizer
 from lcomp.memory.summarizer import make_summarizer
-from lcomp.runner.build import Runtime, run_configured_episode
+from lcomp.runner.build import Runtime, configured_compactor, run_configured_episode
 from lcomp.runner.sweep import cells, filter_full_config
 
 
@@ -86,7 +87,7 @@ def _experiments(cfg: PilotConfig) -> dict[str, ExperimentConfig]:
     found = {c.compactor: c.config for c in cells(sweep)} | {"full": filter_full_config(sweep)}
     out = {}
     for name in (n for group in cfg.order for n in group):
-        exp = found[name]
+        exp = found[name.removesuffix(SUFFIX)]
         actor = exp.actor.model_copy(
             update={
                 "kind": "vllm",
@@ -139,8 +140,12 @@ def run_pilot(
                     MockActor(tokenizer), VLLMActor(engine, tokenizer), exp.env.briefing_length
                 )
                 start = time.perf_counter()
+                runtime = Runtime(tokenizer, actor, summarizer)
+                compactor = configured_compactor(exp, runtime)
+                if name.endswith(SUFFIX):
+                    compactor = KeepMovesCompactor(compactor)
                 episode = run_configured_episode(
-                    exp, index, Runtime(tokenizer, actor, summarizer), run=cfg.run
+                    exp, index, runtime, run=cfg.run, compactor=compactor
                 )
                 trace = json.dumps([dataclasses.asdict(c) for c in engine.calls], indent=1)
                 write_text_atomic(path.with_suffix(".trace.json"), trace)
