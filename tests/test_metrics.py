@@ -59,7 +59,7 @@ def _log(compactor: Compactor, seed: int, actor: object | None = None) -> Episod
 
 def test_item_ids_match_the_log() -> None:
     for seed in range(10):
-        for comp in (FifoCompactor(), MemGPTPagingCompactor()):
+        for comp in (FifoCompactor(), MemGPTPagingCompactor(0.5, stub_tokens=0)):
             log = _log(comp, seed, _RecallsTargets() if comp.uses_archive else None)
             ids = item_oracles(log)
             for ev in log.compaction_events:
@@ -104,7 +104,9 @@ def test_oracle_beats_fifo_on_metrics() -> None:
 
 
 def test_recall_precision_uses_oracle_labels() -> None:
-    logs = [_log(MemGPTPagingCompactor(), s, _RecallsTargets()) for s in range(20)]
+    logs = [
+        _log(MemGPTPagingCompactor(0.5, stub_tokens=0), s, _RecallsTargets()) for s in range(20)
+    ]
     r = run_metrics(logs)
     assert r.recall_per_episode > 0
     assert r.recall_precision is not None and 0.0 <= r.recall_precision <= 1.0

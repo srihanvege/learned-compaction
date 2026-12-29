@@ -19,6 +19,7 @@ from collections import Counter
 from typing import Protocol, runtime_checkable
 
 from lcomp.core.config import ArchiveConfig
+from lcomp.core.tokens import Tokenizer
 from lcomp.core.types import ContextItem
 
 _WORD = re.compile(r"\w+")
@@ -26,6 +27,11 @@ _WORD = re.compile(r"\w+")
 
 def stub_text(item_id: str, title: str) -> str:
     return f"[archived {item_id}: {title}]"
+
+
+def stub_size(tokenizer: Tokenizer, title_tokens: int) -> int:
+    """Tokens a stub costs in context, for planning: a typical handle plus a full title."""
+    return tokenizer.count(stub_text("100:0~sum", "")) + title_tokens
 
 
 def _terms(text: str) -> list[str]:

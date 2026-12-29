@@ -35,7 +35,7 @@ NON_ORACLE = [
     FullCompactor,
     FifoCompactor,
     partial(RecursiveSummaryCompactor, summary_max_tokens=1),
-    MemGPTPagingCompactor,
+    partial(MemGPTPagingCompactor, 0.5, 6),
     partial(PromptedCompactor, _EchoEngine(), RegexTokenizer(), 8),
     partial(FeatureCompactor, LogisticModel(tuple([0.1] * len(FEATURE_NAMES)))),
 ]

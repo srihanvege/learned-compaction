@@ -92,8 +92,8 @@ def test_config_requires_model_with_matching_tokenizer() -> None:
         tokenizer={"kind": "hf", "name": "Qwen/Qwen3-0.6B"},  # type: ignore[arg-type]
     )
     with pytest.raises(ValueError):
-        build_compactor(ok, 16)  # no engine
-    assert build_compactor(ok, 16, _FakeEngine(""), TOK).name == "prompted"
+        build_compactor(ok, 16, 14)  # no engine
+    assert build_compactor(ok, 16, 14, _FakeEngine(""), TOK).name == "prompted"
 
 
 def test_episode_and_replay_with_prompted_compactor() -> None:

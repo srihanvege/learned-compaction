@@ -141,7 +141,7 @@ def test_no_events_no_labels() -> None:
 
 def test_one_label_per_policy_decision_on_real_logs() -> None:
     for seed in range(5):
-        log = _log(MemGPTPagingCompactor(), seed, _RecallsTargets())
+        log = _log(MemGPTPagingCompactor(0.5, stub_tokens=0), seed, _RecallsTargets())
         labels = hindsight_labels(log)
         expected = [
             (k, d.item_id) for k, ev in enumerate(log.compaction_events) for d in ev.decisions
@@ -153,7 +153,7 @@ def test_one_label_per_policy_decision_on_real_logs() -> None:
 def test_recalls_produce_positives_on_real_logs() -> None:
     n_pos = 0
     for seed in range(10):
-        log = _log(MemGPTPagingCompactor(), seed, _RecallsTargets())
+        log = _log(MemGPTPagingCompactor(0.5, stub_tokens=0), seed, _RecallsTargets())
         recalls = [(s.step, source_id(i)) for s in log.steps for i in s.recalled_item_ids]
         for lab in hindsight_labels(log):
             src = source_id(lab.item_id)
@@ -173,7 +173,7 @@ def test_fifo_without_recall_is_all_negative() -> None:
 def test_labels_ignore_the_outcome() -> None:
     # The failure half of §8.2 is not implemented yet (see NOTES-daily.md); until it is,
     # the outcome must not change any label.
-    log = _log(MemGPTPagingCompactor(), 1, _RecallsTargets())
+    log = _log(MemGPTPagingCompactor(0.5, stub_tokens=0), 1, _RecallsTargets())
     flipped = dataclasses.replace(
         log, outcome=Outcome(success=False, reward=-1.0, constraint_violations=("rule:0",))
     )

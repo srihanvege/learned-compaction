@@ -1,8 +1,9 @@
-# Synthetic env, mock actor, memgpt_paging baseline at a tight budget (pinned items ~82 tokens,
-# a full episode ~280). Run: uv run python scripts/run_episodes.py configs/synthetic_memgpt_paging.yaml
+# Synthetic env, mock actor, memgpt_paging baseline. Unlike the other demo configs it uses
+# detailed messages: a terse one is smaller than the stub archiving it would leave behind.
+# The target (0.5 x 400) also has to clear the ~82 pinned tokens. Run: uv run python scripts/run_episodes.py configs/synthetic_memgpt_paging.yaml
 name: synthetic-memgpt_paging
 master_seed: 0
-budget: 140
+budget: 400
 max_steps: 60
 tokenizer:
   kind: regex
@@ -11,6 +12,7 @@ env:
   n_fact_updates: 2
   n_constraints: 1
   n_rooms: 8
+  message_detail: 2
 actor:
   kind: mock
 memory:

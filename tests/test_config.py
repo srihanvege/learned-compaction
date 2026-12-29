@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from lcomp.core.config import ExperimentConfig, config_hash, load_config
+from lcomp.core.config import CompactorConfig, ExperimentConfig, config_hash, load_config
 
 YAML_A = """
 name: smoke
@@ -117,3 +117,9 @@ def test_compactor_kind_is_validated() -> None:
     assert ExperimentConfig.model_validate({**base, "compactor": {"kind": "fifo"}})
     with pytest.raises(ValidationError):
         ExperimentConfig.model_validate({**base, "compactor": {"kind": "magic"}})
+
+
+def test_target_fraction_only_where_it_does_something() -> None:
+    assert CompactorConfig(kind="memgpt_paging", target_fraction=0.5).target_fraction == 0.5
+    with pytest.raises(ValidationError, match="no effect for fifo"):
+        CompactorConfig(kind="fifo", target_fraction=0.5)

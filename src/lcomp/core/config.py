@@ -144,7 +144,8 @@ class CompactorConfig(_Strict):
 
     ``target_fraction``: heuristics that free space compact down to this fraction of
     the budget, so they do not fire again on the very next step (MemGPT-style
-    eviction uses ~0.5). ``recursive_summary`` plans with the summarizer's
+    eviction uses ~0.5); ``recursive_summary``, ``memgpt_paging`` and ``features`` only.
+    ``recursive_summary`` plans with the summarizer's
     ``max_tokens`` cap as the size of a summary.
 
     ``label`` names the compactor in sweep cells and tables, so one sweep can hold
@@ -167,6 +168,13 @@ class CompactorConfig(_Strict):
     @property
     def display_name(self) -> str:
         return self.label or self.kind
+
+    @model_validator(mode="after")
+    def _target_fraction_is_supported(self) -> CompactorConfig:
+        kinds = ("recursive_summary", "memgpt_paging", "features")
+        if self.target_fraction != 1.0 and self.kind not in kinds:
+            raise ValueError(f"target_fraction has no effect for {self.kind}; only {kinds} use it")
+        return self
 
     @model_validator(mode="after")
     def _prompted_needs_model(self) -> CompactorConfig:

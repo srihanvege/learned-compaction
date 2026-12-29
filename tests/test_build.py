@@ -19,7 +19,7 @@ def _cfg(**kw: object) -> ExperimentConfig:
 
 @pytest.mark.parametrize("kind", ["full", "fifo", "oracle", "recursive_summary", "memgpt_paging"])
 def test_build_compactor(kind: str) -> None:
-    assert build_compactor(CompactorConfig(kind=kind), 16).name == kind  # type: ignore[arg-type]
+    assert build_compactor(CompactorConfig(kind=kind), 16, 14).name == kind  # type: ignore[arg-type]
 
 
 def test_settings_come_from_config() -> None:
@@ -78,7 +78,7 @@ def test_build_features_compactor(tmp_path) -> None:  # type: ignore[no-untyped-
 
     path = tmp_path / "m.json"
     LogisticModel(tuple([0.0] * len(FEATURE_NAMES))).save(path)
-    comp = build_compactor(CompactorConfig(kind="features", model=str(path)), 16)
+    comp = build_compactor(CompactorConfig(kind="features", model=str(path)), 16, 14)
     assert isinstance(comp, FeatureCompactor) and comp.name == "features"
     with pytest.raises(ValueError):
         CompactorConfig(kind="features")

@@ -84,7 +84,7 @@ COMPACTORS: list[Callable[[], Compactor]] = [
     FifoCompactor,
     OracleCompactor,
     partial(RecursiveSummaryCompactor, summary_max_tokens=4),  # matches the summarizer cap
-    MemGPTPagingCompactor,
+    partial(MemGPTPagingCompactor, 0.5, stub_tokens=0),
     _RandomCompactor,
 ]
 N_EPISODES = 200

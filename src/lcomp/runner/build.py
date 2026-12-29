@@ -34,7 +34,7 @@ from lcomp.core.tokens import Tokenizer, make_tokenizer
 from lcomp.core.types import EpisodeLog
 from lcomp.credit.branching import BranchComponents
 from lcomp.envs.synthetic.env import SyntheticEnv
-from lcomp.memory.archive import make_archive
+from lcomp.memory.archive import make_archive, stub_size
 from lcomp.memory.summarizer import Summarizer, make_summarizer
 from lcomp.runner.episode import EpisodeSettings, run_episode
 
@@ -42,10 +42,13 @@ from lcomp.runner.episode import EpisodeSettings, run_episode
 def build_compactor(
     config: CompactorConfig,
     summary_max_tokens: int,
+    stub_tokens: int,
     engine: GenerationEngine | None = None,
     tokenizer: Tokenizer | None = None,
 ) -> Compactor:
-    """``engine`` and ``tokenizer`` are the compactor model's, for ``prompted`` only."""
+    """``summary_max_tokens`` and ``stub_tokens`` are what a summary and an archive stub
+    cost in the actor's context. ``engine`` and ``tokenizer`` are the compactor model's,
+    for ``prompted`` only."""
     match config.kind:
         case "full":
             return FullCompactor()
@@ -56,7 +59,7 @@ def build_compactor(
         case "recursive_summary":
             return RecursiveSummaryCompactor(summary_max_tokens, config.target_fraction)
         case "memgpt_paging":
-            return MemGPTPagingCompactor(config.target_fraction)
+            return MemGPTPagingCompactor(config.target_fraction, stub_tokens)
         case "prompted":
             if engine is None or tokenizer is None:
                 raise ValueError("prompted compactor needs its engine and tokenizer")
@@ -66,6 +69,16 @@ def build_compactor(
             model = LogisticModel.load(Path(config.model))
             return FeatureCompactor(model, config.target_fraction)
     raise ValueError(config.kind)
+
+
+def configured_compactor(config: ExperimentConfig, runtime: Runtime) -> Compactor:
+    return build_compactor(
+        config.compactor,
+        config.memory.summarizer.max_tokens,
+        stub_size(runtime.tokenizer, config.memory.archive.stub_title_tokens),
+        runtime.compactor_engine,
+        runtime.compactor_tokenizer,
+    )
 
 
 def build_actor(config: ActorConfig, tokenizer: Tokenizer) -> Actor:
@@ -160,12 +173,7 @@ def branch_components(config: ExperimentConfig, runtime: Runtime | None = None) 
     return BranchComponents(
         make_env=lambda: SyntheticEnv(config.env),
         actor=rt.actor,
-        compactor=build_compactor(
-            config.compactor,
-            config.memory.summarizer.max_tokens,
-            rt.compactor_engine,
-            rt.compactor_tokenizer,
-        ),
+        compactor=configured_compactor(config, rt),
         summarizer=rt.summarizer,
         tokenizer=rt.tokenizer,
         settings=episode_settings(config),
@@ -187,12 +195,7 @@ def run_configured_episode(
     return run_episode(
         env=SyntheticEnv(config.env),
         actor=rt.actor,
-        compactor=build_compactor(
-            config.compactor,
-            config.memory.summarizer.max_tokens,
-            rt.compactor_engine,
-            rt.compactor_tokenizer,
-        ),
+        compactor=configured_compactor(config, rt),
         summarizer=rt.summarizer,
         tokenizer=rt.tokenizer,
         settings=episode_settings(config),
