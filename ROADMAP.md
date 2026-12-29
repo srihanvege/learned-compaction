@@ -6,6 +6,28 @@ acceptance criteria pass. "Looks right" doesn't count.
 
 Assumed: ~14 weeks, solo, 1× 24–48 GB GPU. Adjust the week numbers to your situation.
 
+## Status (2026-12-28)
+
+| Milestone | Status | What is left |
+|---|---|---|
+| M0 Scaffold | Mostly done | `docs/related_work.md` is not written |
+| M1 Synthetic env and loop | Done | — |
+| M2 Real models and baselines | Code done, scripted-actor dry run done | The 200-task GPU sweep has not run, and its configs still name Qwen3-8B, not Qwen3.5-9B |
+| M3 Evaluation harness | Done | — |
+| M4 Credit assignment | Done on the scripted actor | Hindsight labels cover recalls only, not failures (§8.2) |
+| M5 Supervised compactor | T5.1 done on the scripted actor (`docs/t5_1_features_results.md`) | T5.2 and the go/no-go |
+| M6–M8 | Not started | — |
+
+**Running now:** a first real-model pilot, Qwen3.5-9B (4-bit, local) on the 16 T5.1
+held-out tasks at 2k. It is a small check and does not replace the M2 sweep.
+
+**Next, in order:**
+1. Finish the pilot and write up what it shows.
+2. Harder tests on CPU: rerun budgets 768–2,048 as a logged sweep, and vary how the
+   rules are worded.
+3. Run the M2 sweep with Qwen3.5-9B and the real summarizer.
+4. T5.2, then the go/no-go.
+
 ---
 
 ## M0 — Scaffold (week 1)
@@ -105,3 +127,26 @@ a different model family; optionally an API model).
 **T8.2 Constraint study:** violation rates by constraint type and delay.
 **T8.3 Write-up + repo cleanup:** README with reproduction commands, figures, honest
 limitations, and negative results kept in.
+
+---
+
+## Future ideas (not scheduled)
+
+Not tasks yet: neither has acceptance criteria or a week, and neither has been tested.
+Turn one into a task before writing code for it.
+
+**F1. Get the most value from limited tokens.** Two separate changes:
+- **Value per token:** when space is tight, rank items by value per token instead of
+  value alone (a greedy knapsack rule). Today `features.py` drops the lowest-scoring
+  items first, whatever their length. Needs no new replays. It might help below 1.5k
+  tokens, where features v6 struggles.
+- **Total tokens:** charge the return for total context tokens instead of the average
+  per step (§8.3), so extra steps cost more. This should matter little in the synthetic
+  env, where the horizon is only 8 steps past the canonical solution, and more with a
+  real actor. Needs a change to the §8.3 reward and new label values.
+
+**F2. Shapley–Taylor interactions between items.** Counterfactual labels change one item
+at a time, so two items that carry the same fact can both look worthless. The
+Shapley–Taylor interaction index also scores pairs: negative means they overlap,
+positive means they need each other. Exact scores need every subset of items, so sample
+a few important pairs per event and run a cost estimate first (§8.2).

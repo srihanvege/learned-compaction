@@ -48,6 +48,43 @@ flowchart LR
     BR --> CREDIT
 ```
 
+### 3.1 The idea in two loops
+
+The same system, simplified. The helper (the compactor) is the only part that learns;
+the agent (the actor) never changes.
+
+```mermaid
+flowchart TB
+    subgraph LIVE["While the agent plays"]
+        G[Game] --> MM[Memory manager<br/>plain code]
+        MM --> AG[Agent<br/>frozen]
+        AG --> G
+        MM <-->|only when full| H[Helper<br/>scores each message]
+    end
+    MM --> L[(Log<br/>every step)]
+    L --> R
+    subgraph TRAINING["After the games"]
+        R[Replays<br/>with and without a message] --> V[Message value<br/>difference in average return]
+        V --> T[Train the helper]
+    end
+    T --> H
+```
+
+### 3.2 Built so far (2026-12-28)
+
+This document describes the full design. ROADMAP.md tracks progress; this table shows
+where the code differs from the design today.
+
+| Part | Design | Today |
+|---|---|---|
+| Environment | Synthetic, then ALFWorld | Synthetic only |
+| Actor | Frozen ~7–8B LLM | Every reported result uses the scripted mock. The vLLM actor is written, but the GPU sweep has not run. A Qwen3.5-9B pilot is running locally |
+| Summarizer | Fixed LLM | Written, but every reported result uses the stand-in that cuts each message to 16 tokens |
+| Compactor | Small LM encoder, 4 actions | `features` v6: logistic regression on 14 features, KEEP or DROP only. `learned.py` is empty |
+| Credit assignment | Hindsight and counterfactual | Counterfactual works. Hindsight covers recalls, not failures |
+| Training | SFT, then RL | Logistic fit only. `sft.py` and `pg.py` are empty |
+| Evaluation | {2k, 4k, 8k}, 3+ seeds | Metrics, CIs and Pareto plots work. Learned-policy results are at 2k, one run per task |
+
 ## 4. Repository layout
 
 ```
@@ -311,6 +348,10 @@ oracle (e.g. AUROC of `value(i, DROP)` against `oracle.needed_later`).
   scoring-head policy. Writing ~200 lines yourself is simpler and easier to explain.
 - Reward: `success − λ·avg_context_tokens/B − λ₂·compactor_cost`. Sweep λ; never tune
   a single value.
+
+### 8.4 Possible extensions (not built)
+See "Future ideas" in ROADMAP.md: ranking items by value per token, charging for total
+context tokens, and Shapley–Taylor scores for pairs of items.
 
 ## 9. Environments
 
